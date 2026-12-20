@@ -1,0 +1,27 @@
+# Secrets & local environment files
+backend/.env
+rpi-edge/.env
+
+# Python virtual environments & caches
+**/.venv/
+**/__pycache__/
+*.py[cod]
+**/.pytest_cache/
+
+# Node dependencies & frontend builds
+**/node_modules/
+frontend/dist/
+
+# Local SQLite database files
+backend/*.db
+backend/*.db-shm
+backend/*.db-wal
+
+# Android / Capacitor build outputs
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/local.properties
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db

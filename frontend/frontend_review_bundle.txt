@@ -1,0 +1,5401 @@
+﻿
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\index.html ==========
+<!doctype html>
+<html lang="en" dir="ltr" data-theme="light">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#08183A" />
+    <meta
+      name="description"
+      content="VARGuard Smart Panel — Smart Capacitor Bank Monitoring, Detuned Reactor Health & Protection HMI"
+    />
+    <link rel="icon" type="image/svg+xml" href="/varguard-icon.svg" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>VARGuard Smart Panel — Industrial HMI</title>
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem('varguard.theme');
+          if (theme === 'dark' || theme === 'light') {
+            document.documentElement.setAttribute('data-theme', theme);
+            if (theme === 'dark') document.documentElement.classList.add('dark');
+            else document.documentElement.classList.remove('dark');
+          }
+          var lang = localStorage.getItem('varguard.lang');
+          if (lang === 'ar' || lang === 'en') {
+            document.documentElement.lang = lang;
+            document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+          }
+        } catch (_e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\package.json ==========
+{
+  "name": "varguard-smart-panel-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5173",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans-arabic": "^5.2.5",
+    "@fontsource/jetbrains-mono": "^5.2.5",
+    "@fontsource/plus-jakarta-sans": "^5.2.5",
+    "framer-motion": "^12.6.0",
+    "gsap": "^3.12.7",
+    "lucide-react": "^0.487.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.5.0",
+    "recharts": "^2.15.2",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.3",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "tailwindcss": "^4.1.3",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.6"
+  }
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\public\manifest.json ==========
+{
+  "name": "VARGuard Smart Panel",
+  "short_name": "VARGuard",
+  "description": "Smart Capacitor Bank & Detuned Reactor Monitoring, Biometric Access Control & Fire Protection HMI",
+  "start_url": "/kiosk",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060B18",
+  "theme_color": "#005EFF",
+  "icons": [
+    {
+      "src": "/varguard-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\App.tsx ==========
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { ThemeProvider } from './context/ThemeContext';
+import { LanguageProvider } from './context/LanguageContext';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { KioskPage } from './pages/KioskPage';
+import { MobilePlaceholderPage, SimulatorPlaceholderPage } from './pages/PlaceholderPages';
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <ThemeProvider>
+        <LanguageProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/" element={<Navigate to="/kiosk" replace />} />
+              <Route path="/kiosk" element={<KioskPage />} />
+              <Route path="/mobile" element={<MobilePlaceholderPage />} />
+              <Route path="/simulator" element={<SimulatorPlaceholderPage />} />
+              <Route path="*" element={<Navigate to="/kiosk" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </LanguageProvider>
+      </ThemeProvider>
+    </ErrorBoundary>
+  );
+}
+
+export default App;
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\EngineerAvatar.tsx ==========
+import { useEffect, useState } from 'react';
+import { getInitials, sanitizePhotoUrl } from '../utils/safety';
+
+interface EngineerAvatarProps {
+  name: string | null | undefined;
+  photoUrl: string | null | undefined;
+  size?: 'sm' | 'md' | 'lg';
+  ringColor?: string;
+}
+
+const SIZE_CLASSES: Record<'sm' | 'md' | 'lg', string> = {
+  sm: 'w-8 h-8 text-xs',
+  md: 'w-12 h-12 text-sm',
+  lg: 'w-14 h-14 text-base',
+};
+
+/**
+ * XSS-safe engineer avatar renderer.
+ * Strictly validates that `photoUrl` starts with `/uploads/` and cleanly falls back to initials on error.
+ */
+export function EngineerAvatar({
+  name,
+  photoUrl,
+  size = 'md',
+  ringColor,
+}: EngineerAvatarProps) {
+  const safeUrl = sanitizePhotoUrl(photoUrl);
+  const [imgFailed, setImgFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [safeUrl]);
+
+  const initials = getInitials(name);
+  const sizeClass = SIZE_CLASSES[size];
+
+  if (safeUrl && !imgFailed) {
+    return (
+      <img
+        src={safeUrl}
+        alt={name || 'Authorized Engineer'}
+        onError={() => setImgFailed(true)}
+        className={`${sizeClass} rounded-xl object-cover shrink-0 border`}
+        style={{
+          borderColor: ringColor || 'var(--vg-border-strong)',
+          backgroundColor: 'var(--vg-surface-subtle)',
+        }}
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-label={name || 'Engineer'}
+      className={`${sizeClass} rounded-xl shrink-0 flex items-center justify-center font-bold tracking-tight border select-none`}
+      style={{
+        borderColor: ringColor || 'rgba(0, 94, 255, 0.28)',
+        backgroundImage: 'linear-gradient(135deg, rgba(0, 94, 255, 0.16), rgba(0, 220, 255, 0.12))',
+        color: '#005EFF',
+      }}
+    >
+      {initials}
+    </div>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\ErrorBoundary.tsx ==========
+import React from 'react';
+import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { translations, type Language } from '../i18n/translations';
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+export class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  ErrorBoundaryState
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error?.message || 'Unexpected UI exception',
+    };
+  }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    console.error('[VARGuard ErrorBoundary]', error, info.componentStack);
+  }
+
+  private getLang(): Language {
+    try {
+      const saved = localStorage.getItem('varguard.lang');
+      if (saved === 'ar' || saved === 'en') return saved;
+    } catch {
+      // ignore
+    }
+    return document.documentElement.lang === 'ar' ? 'ar' : 'en';
+  }
+
+  render() {
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+
+    const lang = this.getLang();
+    const copy = translations[lang].errorBoundary;
+
+    return (
+      <div
+        dir={lang === 'ar' ? 'rtl' : 'ltr'}
+        className="min-h-screen w-full flex items-center justify-center p-6 vg-dot-grid"
+        style={{ backgroundColor: 'var(--vg-canvas)', color: 'var(--vg-text)' }}
+      >
+        <div className="vg-card max-w-lg w-full rounded-2xl p-7 flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-11 h-11 rounded-xl flex items-center justify-center bg-[#EF4444]/15 text-[#EF4444] shrink-0">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold">{copy.title}</h1>
+              <p className="text-sm text-[var(--vg-text-muted)]">{copy.subtitle}</p>
+            </div>
+          </div>
+
+          <div
+            className="rounded-xl p-3.5 text-xs vg-num border break-words"
+            style={{
+              backgroundColor: 'var(--vg-surface-subtle)',
+              borderColor: 'var(--vg-border)',
+              color: 'var(--vg-text-muted)',
+            }}
+          >
+            <div className="font-semibold uppercase tracking-wider mb-1 text-[10px]">
+              {copy.detailsLabel}
+            </div>
+            {this.state.errorMessage}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white bg-[#005EFF] hover:bg-[#004ED6] transition-colors cursor-pointer"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>{copy.reloadButton}</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\kiosk\AccessControlCard.tsx ==========
+import { Clock, DoorClosed, DoorOpen, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import type { AccessState, RecentAccessLog } from '../../schemas/panel';
+import type { UnauthorizedAlertState } from '../../hooks/useLivePanel';
+import { formatDuration, formatShortTimestamp } from '../../utils/format';
+import { EngineerAvatar } from '../EngineerAvatar';
+
+interface AccessControlCardProps {
+  access: AccessState;
+  recentLogs: RecentAccessLog[];
+  doorOpenElapsedSeconds: number | null;
+  unauthorizedAlert: UnauthorizedAlertState | null;
+  timezone: string;
+}
+
+export function AccessControlCard({
+  access,
+  recentLogs,
+  doorOpenElapsedSeconds,
+  unauthorizedAlert,
+  timezone,
+}: AccessControlCardProps) {
+  const { t, lang } = useLanguage();
+
+  const isDoorOpen = access.door_state === 'OPEN';
+  const isDoorAjar = access.door_state === 'DOOR_AJAR';
+  const latestAuthorizedLog = recentLogs.find((l) => l.engineer_name);
+  const latestIsUnauthorized =
+    unauthorizedAlert !== null ||
+    (recentLogs[0]?.event_type === 'UNAUTHORIZED_ATTEMPT' && access.door_state === 'CLOSED');
+
+  const displayName =
+    (isDoorOpen || isDoorAjar ? access.opened_by_name : null) ??
+    latestAuthorizedLog?.engineer_name ??
+    null;
+  const displayRole =
+    (isDoorOpen || isDoorAjar ? access.opened_by_role : null) ??
+    latestAuthorizedLog?.engineer_role ??
+    null;
+  const displayPhoto =
+    (isDoorOpen || isDoorAjar ? access.opened_by_photo_url : null) ??
+    latestAuthorizedLog?.engineer_photo_url ??
+    null;
+  const displayTimestamp =
+    (isDoorOpen || isDoorAjar ? access.opened_at : null) ??
+    latestAuthorizedLog?.timestamp ??
+    access.last_event_at;
+
+  const badgeStyle = isDoorAjar
+    ? {
+        bg: 'rgba(239, 68, 68, 0.14)',
+        border: 'rgba(239, 68, 68, 0.45)',
+        color: '#EF4444',
+        label: t.access.doorAjar,
+        Icon: ShieldAlert,
+      }
+    : isDoorOpen
+      ? {
+          bg: 'rgba(0, 94, 255, 0.14)',
+          border: 'rgba(0, 94, 255, 0.4)',
+          color: '#005EFF',
+          label: t.access.doorOpen,
+          Icon: DoorOpen,
+        }
+      : {
+          bg: 'rgba(16, 185, 129, 0.12)',
+          border: 'rgba(16, 185, 129, 0.36)',
+          color: '#10B981',
+          label: t.access.doorClosed,
+          Icon: DoorClosed,
+        };
+
+  const StatusIcon = badgeStyle.Icon;
+
+  return (
+    <section
+      className={`vg-card rounded-2xl p-4 flex flex-col justify-between gap-3 relative overflow-hidden ${
+        isDoorAjar || latestIsUnauthorized ? 'ring-1 ring-[#EF4444]/50' : ''
+      }`}
+      data-testid="access-control-card"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[#005EFF]/12 text-[#005EFF] flex items-center justify-center shrink-0">
+            <Lock className="w-4 h-4" />
+          </div>
+          <h2 className="text-sm font-bold tracking-tight truncate" style={{ color: 'var(--vg-text)' }}>
+            {t.access.sectionTitle}
+          </h2>
+        </div>
+
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider border shrink-0 ${
+            isDoorAjar ? 'animate-pulse' : ''
+          }`}
+          style={{
+            backgroundColor: badgeStyle.bg,
+            borderColor: badgeStyle.border,
+            color: badgeStyle.color,
+          }}
+        >
+          <StatusIcon className="w-3.5 h-3.5" />
+          {badgeStyle.label}
+        </span>
+      </div>
+
+      {/* Prominent Unauthorized Attempt Banner */}
+      {latestIsUnauthorized && (
+        <div
+          className="rounded-xl px-3 py-2.5 border flex items-start gap-2.5 animate-pulse"
+          style={{
+            backgroundColor: 'rgba(239, 68, 68, 0.12)',
+            borderColor: 'rgba(239, 68, 68, 0.45)',
+          }}
+          data-testid="unauthorized-alert-banner"
+        >
+          <ShieldAlert className="w-5 h-5 text-[#EF4444] shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-extrabold text-[#EF4444] tracking-wide">
+              {t.access.unauthorizedAlert}
+            </div>
+            <div className="text-[11px] mt-0.5" style={{ color: 'var(--vg-text-secondary)' }}>
+              {unauthorizedAlert
+                ? `${t.access.biometricId}: ${unauthorizedAlert.biometricId} • ${formatShortTimestamp(unauthorizedAlert.timestamp, timezone, lang)}`
+                : recentLogs[0]?.message || t.access.unauthorizedSub}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Active / Last Authorized Engineer Card */}
+      <div
+        className="rounded-xl p-3 border flex items-center gap-3"
+        style={{
+          backgroundColor: 'var(--vg-surface-subtle)',
+          borderColor: isDoorAjar
+            ? 'rgba(239, 68, 68, 0.4)'
+            : isDoorOpen
+              ? 'rgba(0, 94, 255, 0.35)'
+              : 'var(--vg-border)',
+        }}
+      >
+        <EngineerAvatar
+          name={displayName}
+          photoUrl={displayPhoto}
+          size="lg"
+          ringColor={isDoorAjar ? '#EF4444' : isDoorOpen ? '#005EFF' : undefined}
+        />
+
+        <div className="min-w-0 flex-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: 'var(--vg-text-subtle)' }}>
+            {isDoorOpen || isDoorAjar ? t.access.currentlyInside : t.access.lastAuthorized}
+          </div>
+          {displayName ? (
+            <>
+              <div
+                dir="auto"
+                className="text-sm font-bold truncate mt-0.5"
+                style={{ color: 'var(--vg-text)' }}
+              >
+                {displayName}
+              </div>
+              <div
+                dir="auto"
+                className="text-xs truncate"
+                style={{ color: 'var(--vg-text-muted)' }}
+              >
+                {displayRole || '—'}
+              </div>
+            </>
+          ) : (
+            <div className="text-xs mt-1" style={{ color: 'var(--vg-text-muted)' }}>
+              {t.access.noRecentEvents}
+            </div>
+          )}
+        </div>
+
+        {/* Live Open-Duration Counter OR Timestamp */}
+        {(isDoorOpen || isDoorAjar) && doorOpenElapsedSeconds !== null ? (
+          <div
+            className="rounded-xl px-2.5 py-1.5 border text-center shrink-0"
+            style={{
+              backgroundColor: isDoorAjar ? 'rgba(239, 68, 68, 0.14)' : 'rgba(0, 94, 255, 0.12)',
+              borderColor: isDoorAjar ? 'rgba(239, 68, 68, 0.4)' : 'rgba(0, 94, 255, 0.3)',
+            }}
+          >
+            <div
+              className="text-[9.5px] font-bold uppercase tracking-wider"
+              style={{ color: isDoorAjar ? '#EF4444' : '#005EFF' }}
+            >
+              {t.access.openDuration}
+            </div>
+            <div
+              className="vg-num text-sm font-extrabold mt-0.5"
+              style={{ color: isDoorAjar ? '#EF4444' : '#005EFF' }}
+            >
+              {formatDuration(doorOpenElapsedSeconds, lang)}
+            </div>
+          </div>
+        ) : (
+          displayTimestamp && (
+            <div className="text-end shrink-0">
+              <div className="text-[10px] flex items-center justify-end gap-1" style={{ color: 'var(--vg-text-subtle)' }}>
+                <Clock className="w-3 h-3" />
+                {t.access.lastEvent}
+              </div>
+              <div className="vg-num text-xs font-semibold mt-0.5" style={{ color: 'var(--vg-text-secondary)' }}>
+                {formatShortTimestamp(displayTimestamp, timezone, lang)}
+              </div>
+            </div>
+          )
+        )}
+      </div>
+
+      {/* Bottom status guidance / last entry summary */}
+      <div className="flex items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--vg-text-muted)' }}>
+        <span className="inline-flex items-center gap-1.5 truncate">
+          {isDoorAjar ? (
+            <ShieldAlert className="w-3.5 h-3.5 text-[#EF4444] shrink-0" />
+          ) : (
+            <ShieldCheck className="w-3.5 h-3.5 text-[#10B981] shrink-0" />
+          )}
+          <span className="truncate">
+            {isDoorAjar
+              ? t.access.latchRequired
+              : isDoorOpen && access.opened_at
+                ? `${t.access.openedAt}: ${formatShortTimestamp(access.opened_at, timezone, lang)}`
+                : t.access.cabinetSecured}
+          </span>
+        </span>
+      </div>
+    </section>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\kiosk\BatteryHealthGauge.tsx ==========
+import { motion } from 'framer-motion';
+import { Activity, Cpu, Flame, Thermometer, Zap } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import type { PanelComponent } from '../../schemas/panel';
+import { formatRemainingLife, localizeComponentTitle } from '../../utils/format';
+
+interface BatteryHealthGaugeProps {
+  component: PanelComponent;
+  stale: boolean;
+}
+
+function resolveHealthPalette(soh: number, stressStatus: string) {
+  if (soh <= 30 || stressStatus === 'CRITICAL') {
+    return {
+      color: '#EF4444',
+      bgSoft: 'rgba(239, 68, 68, 0.12)',
+      borderSoft: 'rgba(239, 68, 68, 0.34)',
+      gradient: 'linear-gradient(90deg, #DC2626 0%, #EF4444 55%, #F87171 100%)',
+      glow: '0 0 18px rgba(239, 68, 68, 0.32)',
+    };
+  }
+  if (soh <= 70 || stressStatus === 'STRESSED' || stressStatus === 'ELEVATED') {
+    return {
+      color: '#F59E0B',
+      bgSoft: 'rgba(245, 158, 11, 0.13)',
+      borderSoft: 'rgba(245, 158, 11, 0.34)',
+      gradient: 'linear-gradient(90deg, #D97706 0%, #F59E0B 55%, #FBBF24 100%)',
+      glow: '0 0 16px rgba(245, 158, 11, 0.25)',
+    };
+  }
+  return {
+    color: '#10B981',
+    bgSoft: 'rgba(16, 185, 129, 0.12)',
+    borderSoft: 'rgba(16, 185, 129, 0.32)',
+    gradient: 'linear-gradient(90deg, #059669 0%, #10B981 55%, #34D399 100%)',
+    glow: '0 0 16px rgba(16, 185, 129, 0.24)',
+  };
+}
+
+const SEGMENTS = 10;
+
+export function BatteryHealthGauge({ component, stale }: BatteryHealthGaugeProps) {
+  const { t, lang } = useLanguage();
+  const soh = Math.max(0, Math.min(100, component.soh_percent));
+  const palette = resolveHealthPalette(soh, component.stress_status);
+  const isReactor = component.component_type === 'DETUNED_REACTOR';
+  const rul = formatRemainingLife(
+    component.remaining_useful_life_days,
+    component.remaining_useful_life_hours,
+    lang,
+  );
+
+  const stressKey = (['NOMINAL', 'ELEVATED', 'STRESSED', 'CRITICAL'].includes(component.stress_status)
+    ? component.stress_status
+    : 'NOMINAL') as keyof typeof t.health.stress;
+
+  return (
+    <motion.div
+      layout
+      className={`vg-card rounded-2xl p-3.5 flex flex-col justify-between gap-2.5 relative overflow-hidden transition-opacity duration-300 ${
+        stale ? 'opacity-65' : 'opacity-100'
+      }`}
+      data-testid={`health-card-${component.code}`}
+    >
+      {/* Top subtle accent hairline */}
+      <div
+        className="absolute top-0 inset-x-0 h-[2.5px]"
+        style={{ background: palette.gradient, opacity: stale ? 0.4 : 0.9 }}
+      />
+
+      {/* Row 1: Component Code, Type Icon & Stress Status Pill */}
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span
+              className="inline-flex items-center justify-center w-6 h-6 rounded-lg shrink-0"
+              style={{
+                backgroundColor: isReactor ? 'rgba(0, 94, 255, 0.12)' : 'rgba(0, 184, 230, 0.12)',
+                color: isReactor ? '#005EFF' : '#00B8E6',
+              }}
+            >
+              {isReactor ? <Cpu className="w-3.5 h-3.5" /> : <Zap className="w-3.5 h-3.5" />}
+            </span>
+            <span className="vg-num text-sm font-bold tracking-tight" style={{ color: 'var(--vg-text)' }}>
+              {component.code}
+            </span>
+            <span
+              className="w-1.5 h-1.5 rounded-full shrink-0"
+              title={component.is_energized ? t.health.energized : t.health.standby}
+              style={{
+                backgroundColor: component.is_energized ? '#10B981' : '#94A3B8',
+              }}
+            />
+          </div>
+          <p
+            className="text-[11px] font-medium truncate mt-0.5"
+            style={{ color: 'var(--vg-text-muted)' }}
+            title={localizeComponentTitle(component, lang)}
+          >
+            {localizeComponentTitle(component, lang)}
+          </p>
+        </div>
+
+        <span
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider shrink-0 border"
+          style={{
+            backgroundColor: palette.bgSoft,
+            borderColor: palette.borderSoft,
+            color: palette.color,
+          }}
+        >
+          {component.stress_status === 'CRITICAL' && <Flame className="w-2.5 h-2.5" />}
+          {t.health.stress[stressKey]}
+        </span>
+      </div>
+
+      {/* Row 2: Precision Industrial Battery Gauge + SoH Percentage */}
+      <div className="flex items-center gap-3">
+        {/* Battery Shell + Terminal Cap (always LTR for consistent fill direction) */}
+        <div className="flex-1 flex items-center" dir="ltr">
+          <div
+            className="relative flex-1 h-9 rounded-xl p-1 border overflow-hidden"
+            style={{
+              backgroundColor: 'var(--vg-surface-subtle)',
+              borderColor: 'var(--vg-border-strong)',
+            }}
+          >
+            {/* Animated smooth liquid fill */}
+            <motion.div
+              className="h-full rounded-[7px] relative overflow-hidden"
+              initial={false}
+              animate={{ width: `${Math.max(3, soh)}%` }}
+              transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+              style={{
+                background: palette.gradient,
+                boxShadow: stale ? 'none' : palette.glow,
+              }}
+            >
+              {/* Glass specular top highlight */}
+              <div
+                className="absolute inset-x-0 top-0 h-[42%] rounded-t-[7px]"
+                style={{
+                  background: 'linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0) 100%)',
+                }}
+              />
+            </motion.div>
+
+            {/* Precision 10-segment calibration ticks overlay */}
+            <div className="pointer-events-none absolute inset-1 flex justify-between">
+              {Array.from({ length: SEGMENTS - 1 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-full w-[1.5px]"
+                  style={{
+                    backgroundColor: 'var(--vg-surface)',
+                    opacity: 0.55,
+                    marginLeft: idx === 0 ? `${100 / SEGMENTS}%` : undefined,
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+          {/* Machined Battery Positive Terminal Nub */}
+          <div
+            className="w-1.5 h-4 rounded-r-sm ml-[2px] shrink-0"
+            style={{ backgroundColor: 'var(--vg-border-strong)' }}
+          />
+        </div>
+
+        {/* SoH Numeric Readout */}
+        <div className="text-end shrink-0 min-w-[66px]">
+          <div className="vg-num text-xl font-extrabold leading-none" style={{ color: palette.color }}>
+            {soh.toFixed(1)}
+            <span className="text-xs font-semibold opacity-80">%</span>
+          </div>
+          <div className="text-[10px] font-medium mt-1" style={{ color: 'var(--vg-text-subtle)' }}>
+            {t.health.sohLabel}
+          </div>
+        </div>
+      </div>
+
+      {/* Row 3: Remaining Useful Life + Live V / A / °C Micro-Telemetry */}
+      <div
+        className="grid grid-cols-4 gap-1.5 pt-2 border-t text-[11px]"
+        style={{ borderColor: 'var(--vg-border)' }}
+      >
+        <div className="flex flex-col">
+          <span className="text-[9.5px] uppercase tracking-wider" style={{ color: 'var(--vg-text-subtle)' }}>
+            {t.health.rulLabel.split(' ')[0]}
+          </span>
+          <span className="vg-num font-semibold text-[11px]" style={{ color: 'var(--vg-text)' }} title={rul.secondary}>
+            {rul.primary}
+          </span>
+        </div>
+
+        <div className="flex flex-col">
+          <span className="text-[9.5px] uppercase tracking-wider" style={{ color: 'var(--vg-text-subtle)' }}>
+            V
+          </span>
+          <span className="vg-num font-semibold text-[11px]" style={{ color: '#00B8E6' }}>
+            {component.last_voltage_v.toFixed(1)}V
+          </span>
+        </div>
+
+        <div className="flex flex-col">
+          <span className="text-[9.5px] uppercase tracking-wider" style={{ color: 'var(--vg-text-subtle)' }}>
+            I
+          </span>
+          <span className="vg-num font-semibold text-[11px]" style={{ color: '#10B981' }}>
+            {component.last_current_a.toFixed(1)}A
+          </span>
+        </div>
+
+        <div className="flex flex-col">
+          <span className="text-[9.5px] uppercase tracking-wider inline-flex items-center gap-0.5" style={{ color: 'var(--vg-text-subtle)' }}>
+            <Thermometer className="w-2.5 h-2.5" />
+            °C
+          </span>
+          <span
+            className="vg-num font-semibold text-[11px]"
+            style={{
+              color:
+                component.last_temperature_c > component.rated_temp_c + 5
+                  ? '#EF4444'
+                  : component.last_temperature_c > component.rated_temp_c
+                    ? '#F59E0B'
+                    : 'var(--vg-text)',
+            }}
+          >
+            {component.last_temperature_c.toFixed(1)}°
+          </span>
+        </div>
+      </div>
+
+      {/* Subtle footer metadata: rated spec & acceleration factor */}
+      <div className="flex items-center justify-between text-[10px]" style={{ color: 'var(--vg-text-subtle)' }}>
+        <span className="truncate vg-ltr">
+          {component.rated_kvar ? `${component.rated_kvar} kVAR` : ''}
+          {component.detuning_factor_pct ? ` • p=${component.detuning_factor_pct}%` : ''}
+          {component.rated_capacitance_uf ? ` • ${component.rated_capacitance_uf} µF` : ''}
+        </span>
+        <span className="inline-flex items-center gap-1 vg-num shrink-0">
+          <Activity className="w-2.5 h-2.5 opacity-70" />
+          {component.last_acceleration_factor.toFixed(2)}×
+        </span>
+      </div>
+    </motion.div>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\kiosk\CoverScreensaver.tsx ==========
+import { useEffect } from 'react';
+import { motion } from 'framer-motion';
+import { ArrowRight, MapPin, ShieldCheck } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import { useTheme } from '../../context/ThemeContext';
+import type { SystemStatus } from '../../schemas/panel';
+import { formatFacilityClock, formatFacilityDate } from '../../utils/format';
+import { VARGuardLogo } from '../VARGuardLogo';
+
+interface CoverScreensaverProps {
+  panelId: string;
+  panelLocation: string;
+  timezone: string;
+  nowMs: number;
+  systemStatus: SystemStatus;
+  onWake: () => void;
+}
+
+const HALO_COLOR: Record<SystemStatus, string> = {
+  NOMINAL: '#10B981',
+  MAINTENANCE_ATTENTION: '#F59E0B',
+  SECURITY_WARNING: '#F59E0B',
+  HARDWARE_OFFLINE: '#F59E0B',
+  CRITICAL_HEALTH: '#EF4444',
+  FIRE_EMERGENCY: '#EF4444',
+};
+
+export function CoverScreensaver({
+  panelId,
+  panelLocation,
+  timezone,
+  nowMs,
+  systemStatus,
+  onWake,
+}: CoverScreensaverProps) {
+  const { t, lang } = useLanguage();
+  const { isDark } = useTheme();
+  const halo = HALO_COLOR[systemStatus];
+
+  useEffect(() => {
+    const handleKey = () => onWake();
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [onWake]);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.35 }}
+      onPointerDown={onWake}
+      role="button"
+      tabIndex={0}
+      aria-label={t.cover.enterHmi}
+      data-testid="cover-screensaver"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-between p-8 vg-dot-grid cursor-pointer select-none overflow-hidden"
+      style={{
+        backgroundColor: 'var(--vg-canvas)',
+        color: 'var(--vg-text)',
+      }}
+    >
+      {/* Subtle Ambient Radial Spotlight */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: isDark
+            ? `radial-gradient(circle at 50% 44%, ${halo}22 0%, rgba(0, 94, 255, 0.08) 34%, transparent 70%)`
+            : `radial-gradient(circle at 50% 44%, ${halo}18 0%, rgba(0, 94, 255, 0.06) 36%, transparent 70%)`,
+        }}
+      />
+
+      {/* Top Panel Identity Strip */}
+      <div className="relative z-10 w-full max-w-4xl flex items-center justify-between gap-4 flex-wrap">
+        <div
+          className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 border text-xs font-semibold"
+          style={{
+            backgroundColor: 'var(--vg-surface)',
+            borderColor: 'var(--vg-border)',
+          }}
+        >
+          <ShieldCheck className="w-4 h-4" style={{ color: halo }} />
+          <span className="vg-num font-bold">{panelId}</span>
+          <span className="opacity-35">•</span>
+          <span style={{ color: halo }}>{t.systemStatus[systemStatus]}</span>
+        </div>
+
+        <div
+          className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 border text-xs font-medium"
+          style={{
+            backgroundColor: 'var(--vg-surface)',
+            borderColor: 'var(--vg-border)',
+            color: 'var(--vg-text-muted)',
+          }}
+        >
+          <MapPin className="w-3.5 h-3.5 text-[#00B8E6]" />
+          <span dir="auto">{panelLocation}</span>
+        </div>
+      </div>
+
+      {/* Center Adaptive Logo + Status Halo Ring + Live Clock */}
+      <div className="relative z-10 flex flex-col items-center justify-center text-center my-auto py-4">
+        <div className="relative flex items-center justify-center">
+          {/* Animated Status Halo Rings */}
+          <div
+            className="pointer-events-none absolute w-[330px] h-[330px] sm:w-[410px] sm:h-[410px] rounded-full vg-pulse-ring"
+            style={{ border: `2px solid ${halo}` }}
+          />
+          <div
+            className="pointer-events-none absolute w-[300px] h-[300px] sm:w-[370px] sm:h-[370px] rounded-full"
+            style={{
+              border: `1px solid ${halo}44`,
+              boxShadow: `0 0 80px ${halo}1F`,
+            }}
+          />
+
+          <div className="w-[300px] sm:w-[390px] px-4">
+            <VARGuardLogo variant="full" className="w-full h-auto" />
+          </div>
+        </div>
+
+        <p
+          className="mt-4 text-sm sm:text-base font-semibold max-w-xl"
+          style={{ color: 'var(--vg-text-secondary)' }}
+        >
+          {t.brand.subtitle}
+        </p>
+
+        {/* Live Facility Clock & Date */}
+        <div className="mt-7 flex flex-col items-center">
+          <div
+            className="vg-num text-5xl sm:text-6xl font-extrabold tracking-tight leading-none"
+            style={{ color: 'var(--vg-text)' }}
+          >
+            {formatFacilityClock(nowMs, timezone, lang)}
+          </div>
+          <div className="mt-2 text-sm font-medium" style={{ color: 'var(--vg-text-muted)' }}>
+            {formatFacilityDate(nowMs, timezone, lang)}
+            <span className="mx-2 opacity-40">•</span>
+            <span className="vg-ltr inline-block">{timezone}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Wake Prompt */}
+      <div className="relative z-10 flex flex-col items-center gap-2.5">
+        <div
+          className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs sm:text-sm font-semibold border transition-transform hover:scale-[1.02]"
+          style={{
+            backgroundColor: 'var(--vg-surface)',
+            borderColor: 'var(--vg-border-strong)',
+            boxShadow: 'var(--vg-card-shadow)',
+          }}
+        >
+          <span>{t.cover.enterHmi}</span>
+          <ArrowRight className={`w-4 h-4 text-[#005EFF] ${lang === 'ar' ? 'rotate-180' : ''}`} />
+        </div>
+        <span className="text-[11px]" style={{ color: 'var(--vg-text-subtle)' }}>
+          {t.cover.tapToWake}
+        </span>
+      </div>
+    </motion.div>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\kiosk\FireAlarmOverlay.tsx ==========
+import { useEffect } from 'react';
+import {
+  AlertOctagon,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Lock,
+  MapPin,
+  ShieldAlert,
+  UserCheck,
+  Volume2,
+  VolumeX,
+  Wind,
+} from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import type { FireAlarmState } from '../../schemas/panel';
+import { formatShortTimestamp } from '../../utils/format';
+
+interface FireAlarmOverlayProps {
+  fireAlarm: FireAlarmState;
+  panelId: string;
+  timezone: string;
+  sirenMuted: boolean;
+  autoplayBlocked: boolean;
+  onToggleMute: () => void;
+  onUnlockAudio: () => void;
+}
+
+/**
+ * Non-dismissible full-screen emergency crisis takeover.
+ * Persists across F5 reload and overrides Onboarding, Cover Mode, and Live Dashboard
+ * whenever `fireAlarm.state` is ACTIVE or ACKNOWLEDGED.
+ */
+export function FireAlarmOverlay({
+  fireAlarm,
+  panelId,
+  timezone,
+  sirenMuted,
+  autoplayBlocked,
+  onToggleMute,
+  onUnlockAudio,
+}: FireAlarmOverlayProps) {
+  const { t, lang } = useLanguage();
+  const isActive = fireAlarm.state === 'ACTIVE';
+
+  // Explicitly block Escape key dismissal attempts while emergency overlay is active
+  useEffect(() => {
+    const trapEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', trapEscape, true);
+    return () => window.removeEventListener('keydown', trapEscape, true);
+  }, []);
+
+  const primaryBg = isActive
+    ? 'linear-gradient(160deg, #2A0509 0%, #450A0A 45%, #1E0508 100%)'
+    : 'linear-gradient(160deg, #1E1105 0%, #2D1607 45%, #160B04 100%)';
+
+  const accentColor = isActive ? '#EF4444' : '#F59E0B';
+
+  return (
+    <div
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="fire-emergency-heading"
+      data-testid="fire-alarm-overlay"
+      data-fire-state={fireAlarm.state}
+      className={`fixed inset-0 z-[100] flex flex-col justify-between p-5 sm:p-8 text-white overflow-y-auto ${
+        isActive ? 'vg-fire-strobe' : ''
+      }`}
+      style={{ background: primaryBg }}
+    >
+      {/* Top Emergency Bar */}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div
+          className={`inline-flex items-center gap-2.5 rounded-full px-4 py-2 border font-extrabold text-xs sm:text-sm tracking-wider uppercase ${
+            isActive ? 'animate-pulse' : ''
+          }`}
+          style={{
+            backgroundColor: isActive ? 'rgba(239, 68, 68, 0.25)' : 'rgba(245, 158, 11, 0.22)',
+            borderColor: `${accentColor}99`,
+            color: '#FFFFFF',
+          }}
+        >
+          <Flame className="w-4 h-4 shrink-0" style={{ color: accentColor }} />
+          <span>{t.fire.criticalBanner}</span>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <span className="vg-num text-sm font-extrabold px-3.5 py-1.5 rounded-xl bg-white/10 border border-white/20">
+            {panelId}
+          </span>
+
+          {isActive && (
+            <button
+              type="button"
+              onClick={() => {
+                onUnlockAudio();
+                onToggleMute();
+              }}
+              data-testid="fire-siren-toggle"
+              className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-bold border transition-colors cursor-pointer bg-white/10 hover:bg-white/20 border-white/25"
+            >
+              {sirenMuted ? (
+                <>
+                  <VolumeX className="w-4 h-4 text-[#FBBF24]" />
+                  <span>{t.fire.unmuteSiren}</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-4 h-4 text-[#FCA5A5]" />
+                  <span>{t.fire.muteSiren}</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Autoplay Blocked Clear Unlock Banner */}
+      {isActive && autoplayBlocked && !sirenMuted && (
+        <div className="my-3 max-w-2xl mx-auto w-full rounded-2xl p-3.5 bg-[#F59E0B]/20 border border-[#F59E0B] flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2.5 text-sm font-semibold text-[#FEF3C7]">
+            <VolumeX className="w-5 h-5 text-[#FBBF24] shrink-0" />
+            <span>{t.fire.autoplayBlocked}</span>
+          </div>
+          <button
+            type="button"
+            onClick={onUnlockAudio}
+            className="rounded-xl px-4 py-2 text-xs font-extrabold uppercase tracking-wider bg-[#F59E0B] text-[#08183A] hover:bg-[#FBBF24] transition-colors cursor-pointer"
+          >
+            {t.fire.enableSirenNow}
+          </button>
+        </div>
+      )}
+
+      {/* Main Emergency Body */}
+      <div className="my-auto py-4 max-w-5xl w-full mx-auto flex flex-col items-center text-center gap-5">
+        <div
+          className={`w-20 h-20 sm:w-24 sm:h-24 rounded-3xl flex items-center justify-center border-2 ${
+            isActive ? 'animate-pulse' : ''
+          }`}
+          style={{
+            backgroundColor: isActive ? 'rgba(239, 68, 68, 0.25)' : 'rgba(245, 158, 11, 0.2)',
+            borderColor: accentColor,
+            boxShadow: `0 0 50px ${accentColor}55`,
+          }}
+        >
+          {isActive ? (
+            <AlertOctagon className="w-11 h-11 sm:w-13 sm:h-13 text-[#FCA5A5]" />
+          ) : (
+            <ShieldAlert className="w-11 h-11 sm:w-13 sm:h-13 text-[#FDE68A]" />
+          )}
+        </div>
+
+        <div>
+          <h1
+            id="fire-emergency-heading"
+            className="text-3xl sm:text-5xl font-black tracking-tight text-white"
+          >
+            {isActive ? t.fire.emergencyHeading : t.fire.acknowledgedHeading}
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-white/85 max-w-3xl mx-auto leading-relaxed">
+            {isActive ? t.fire.evacuateInstruction : t.fire.acknowledgedInstruction}
+          </p>
+        </div>
+
+        {/* Critical Telemetry & Incident Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 w-full mt-2 text-start">
+          <div className="rounded-2xl p-4 bg-black/35 border border-white/15 flex flex-col gap-1">
+            <div className="text-[11px] uppercase tracking-wider text-white/60 inline-flex items-center gap-1.5 font-semibold">
+              <MapPin className="w-3.5 h-3.5 text-[#FCA5A5]" />
+              {t.fire.zone}
+            </div>
+            <div dir="auto" className="text-base sm:text-lg font-bold text-white">
+              {fireAlarm.zone || 'Main Capacitor Compartment'}
+            </div>
+          </div>
+
+          <div className="rounded-2xl p-4 bg-black/35 border border-white/15 flex flex-col gap-1">
+            <div className="text-[11px] uppercase tracking-wider text-white/60 inline-flex items-center gap-1.5 font-semibold">
+              <Wind className="w-3.5 h-3.5 text-[#FCA5A5]" />
+              {t.fire.smokeLevel}
+            </div>
+            <div className="vg-num text-xl sm:text-2xl font-extrabold text-white">
+              {fireAlarm.smoke_level_ppm != null ? `${fireAlarm.smoke_level_ppm.toFixed(0)} ppm` : 'HIGH'}
+            </div>
+          </div>
+
+          <div className="rounded-2xl p-4 bg-black/35 border border-white/15 flex flex-col gap-1">
+            <div className="text-[11px] uppercase tracking-wider text-white/60 inline-flex items-center gap-1.5 font-semibold">
+              <Clock className="w-3.5 h-3.5 text-[#FCA5A5]" />
+              {t.fire.triggeredAt}
+            </div>
+            <div className="vg-num text-lg sm:text-xl font-bold text-white">
+              {formatShortTimestamp(fireAlarm.triggered_at, timezone, lang)}
+            </div>
+          </div>
+        </div>
+
+        {/* Physical Sensor Pin & Acknowledgment Block */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 w-full text-start">
+          {/* Physical GPIO Sensor Pin Status */}
+          <div
+            className="rounded-2xl p-4 border flex items-center justify-between gap-3"
+            style={{
+              backgroundColor: fireAlarm.sensor_triggered
+                ? 'rgba(239, 68, 68, 0.22)'
+                : 'rgba(16, 185, 129, 0.18)',
+              borderColor: fireAlarm.sensor_triggered
+                ? 'rgba(239, 68, 68, 0.7)'
+                : 'rgba(16, 185, 129, 0.65)',
+            }}
+          >
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-white/70 font-semibold">
+                {t.fire.sensorStatus}
+              </div>
+              <div className="text-sm sm:text-base font-extrabold mt-1">
+                {fireAlarm.sensor_triggered ? t.fire.sensorHigh : t.fire.sensorSafe}
+              </div>
+            </div>
+            {fireAlarm.sensor_triggered ? (
+              <Flame className="w-7 h-7 text-[#FCA5A5] shrink-0 animate-pulse" />
+            ) : (
+              <CheckCircle2 className="w-7 h-7 text-[#34D399] shrink-0" />
+            )}
+          </div>
+
+          {/* Acknowledging Engineer / Next Step */}
+          <div className="rounded-2xl p-4 bg-black/35 border border-white/15 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[11px] uppercase tracking-wider text-white/60 font-semibold">
+                {isActive ? t.fire.sirenActive : t.fire.acknowledgedBy}
+              </div>
+              {!isActive && fireAlarm.acknowledged_by_name ? (
+                <div className="mt-1">
+                  <div dir="auto" className="text-base font-bold text-[#FDE68A] truncate">
+                    {fireAlarm.acknowledged_by_name}
+                  </div>
+                  <div className="vg-num text-xs text-white/70">
+                    {formatShortTimestamp(fireAlarm.acknowledged_at, timezone, lang)}
+                  </div>
+                </div>
+              ) : (
+                <div className="text-sm font-bold text-white/90 mt-1">
+                  {t.fire.awaitingMobileAck}
+                </div>
+              )}
+            </div>
+            <UserCheck className="w-7 h-7 text-white/70 shrink-0" />
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Read-Only Safety Interlock Notice */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pt-3 border-t border-white/15 text-xs text-white/75">
+        <div className="inline-flex items-center gap-2 font-semibold">
+          <Lock className="w-4 h-4 text-[#FCA5A5]" />
+          <span>{t.fire.readOnlyKioskNote}</span>
+        </div>
+        <div className="font-semibold">
+          {isActive ? t.fire.awaitingMobileAck : t.fire.awaitingMobileReset}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\kiosk\KioskTopBar.tsx ==========
+import {
+  Clock,
+  Cpu,
+  Globe,
+  MonitorPause,
+  Moon,
+  RotateCcw,
+  Sun,
+  Volume2,
+  VolumeX,
+  Wifi,
+  WifiOff,
+  Zap,
+} from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import { useTheme } from '../../context/ThemeContext';
+import type { WsConnectionState } from '../../hooks/useLivePanel';
+import type { SystemStatus } from '../../schemas/panel';
+import { formatFacilityClock } from '../../utils/format';
+import { VARGuardLogo } from '../VARGuardLogo';
+
+interface KioskTopBarProps {
+  panelId: string;
+  timezone: string;
+  nowMs: number;
+  wsState: WsConnectionState;
+  isHardwareStale: boolean;
+  effectiveSystemStatus: SystemStatus;
+  timeLapseMultiplier: number;
+  sirenMuted: boolean;
+  onToggleMute: () => void;
+  onUnlockAudio: () => void;
+  onReplayIntro: () => void;
+  onEnterCover: () => void;
+}
+
+const STATUS_DOT: Record<SystemStatus, string> = {
+  NOMINAL: '#10B981',
+  MAINTENANCE_ATTENTION: '#F59E0B',
+  SECURITY_WARNING: '#F59E0B',
+  HARDWARE_OFFLINE: '#F59E0B',
+  CRITICAL_HEALTH: '#EF4444',
+  FIRE_EMERGENCY: '#EF4444',
+};
+
+export function KioskTopBar({
+  panelId,
+  timezone,
+  nowMs,
+  wsState,
+  isHardwareStale,
+  effectiveSystemStatus,
+  timeLapseMultiplier,
+  sirenMuted,
+  onToggleMute,
+  onUnlockAudio,
+  onReplayIntro,
+  onEnterCover,
+}: KioskTopBarProps) {
+  const { t, lang, toggleLang } = useLanguage();
+  const { isDark, toggleTheme } = useTheme();
+
+  const statusColor = STATUS_DOT[effectiveSystemStatus];
+  const wsConnected = wsState === 'connected';
+  const clockStr = formatFacilityClock(nowMs, timezone, lang);
+
+  return (
+    <header
+      className="vg-card rounded-2xl px-3.5 py-2 flex items-center justify-between gap-2.5 flex-wrap shrink-0"
+      data-testid="kiosk-topbar"
+    >
+      {/* Brand + Panel Identity + Overall Status */}
+      <div className="flex items-center gap-3 min-w-0">
+        <button
+          type="button"
+          onClick={onReplayIntro}
+          title={t.topbar.replayIntro}
+          className="cursor-pointer rounded-xl px-1 py-0.5 transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#005EFF]"
+        >
+          <VARGuardLogo variant="horizontal" />
+        </button>
+
+        <div className="hidden sm:block h-6 w-px" style={{ backgroundColor: 'var(--vg-border)' }} />
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <span
+            className="vg-num text-xs font-bold px-2.5 py-1 rounded-lg border"
+            style={{
+              backgroundColor: 'var(--vg-surface-subtle)',
+              borderColor: 'var(--vg-border)',
+              color: 'var(--vg-text)',
+            }}
+          >
+            {panelId}
+          </span>
+
+          <span
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border"
+            style={{
+              backgroundColor: `${statusColor}18`,
+              borderColor: `${statusColor}45`,
+              color: statusColor,
+            }}
+          >
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: statusColor }} />
+            <span className="hidden md:inline">{t.systemStatus[effectiveSystemStatus]}</span>
+          </span>
+
+          {timeLapseMultiplier > 1 && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold vg-num px-2 py-1 rounded-lg bg-[#005EFF]/12 text-[#005EFF] border border-[#005EFF]/30">
+              <Zap className="w-3 h-3" />
+              {t.topbar.timeLapse} ×{timeLapseMultiplier.toLocaleString('en-US')}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Right Controls: Live Clock, Telemetry Badges, Theme, Lang, Audio, Replay, Cover */}
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {/* Live Facility Clock */}
+        <div
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold"
+          style={{
+            backgroundColor: 'var(--vg-surface-subtle)',
+            borderColor: 'var(--vg-border)',
+            color: 'var(--vg-text)',
+          }}
+          title={timezone}
+        >
+          <Clock className="w-3.5 h-3.5 text-[#00B8E6]" />
+          <span className="vg-num">{clockStr}</span>
+        </div>
+
+        {/* WebSocket Badge */}
+        <div
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold"
+          style={{
+            backgroundColor: wsConnected ? 'rgba(16, 185, 129, 0.11)' : 'rgba(245, 158, 11, 0.13)',
+            borderColor: wsConnected ? 'rgba(16, 185, 129, 0.34)' : 'rgba(245, 158, 11, 0.4)',
+            color: wsConnected ? '#10B981' : '#F59E0B',
+          }}
+        >
+          {wsConnected ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+          <span className="hidden xl:inline">
+            {wsConnected ? t.topbar.live : t.topbar.reconnecting}
+          </span>
+        </div>
+
+        {/* Hardware Heartbeat Badge */}
+        <div
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold"
+          style={{
+            backgroundColor: !isHardwareStale ? 'rgba(0, 184, 230, 0.11)' : 'rgba(239, 68, 68, 0.13)',
+            borderColor: !isHardwareStale ? 'rgba(0, 184, 230, 0.34)' : 'rgba(239, 68, 68, 0.4)',
+            color: !isHardwareStale ? '#00B8E6' : '#EF4444',
+          }}
+        >
+          <Cpu className="w-3.5 h-3.5" />
+          <span className="hidden xl:inline">
+            {!isHardwareStale ? t.topbar.hwOnline : t.topbar.hwOffline}
+          </span>
+        </div>
+
+        <div className="h-5 w-px mx-0.5 hidden sm:block" style={{ backgroundColor: 'var(--vg-border)' }} />
+
+        {/* Day / Night Theme Toggle */}
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={isDark ? t.topbar.switchToDay : t.topbar.switchToNight}
+          title={isDark ? t.topbar.switchToDay : t.topbar.switchToNight}
+          data-testid="theme-toggle"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer hover:border-[#005EFF]/50"
+          style={{
+            backgroundColor: 'var(--vg-surface-subtle)',
+            borderColor: 'var(--vg-border)',
+            color: 'var(--vg-text)',
+          }}
+        >
+          {isDark ? (
+            <Sun className="w-3.5 h-3.5 text-[#F59E0B]" />
+          ) : (
+            <Moon className="w-3.5 h-3.5 text-[#005EFF]" />
+          )}
+          <span className="hidden lg:inline">{isDark ? t.topbar.dayMode : t.topbar.nightMode}</span>
+        </button>
+
+        {/* Bilingual AR / EN Toggle */}
+        <button
+          type="button"
+          onClick={toggleLang}
+          aria-label="Toggle Language"
+          data-testid="lang-toggle"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer hover:border-[#005EFF]/50"
+          style={{
+            backgroundColor: 'var(--vg-surface-subtle)',
+            borderColor: 'var(--vg-border)',
+            color: 'var(--vg-text)',
+          }}
+        >
+          <Globe className="w-3.5 h-3.5 text-[#00B8E6]" />
+          <span>{lang === 'en' ? 'عربي' : 'EN'}</span>
+        </button>
+
+        {/* Audio Siren Arm / Mute Toggle */}
+        <button
+          type="button"
+          onClick={() => {
+            onUnlockAudio();
+            onToggleMute();
+          }}
+          title={sirenMuted ? t.topbar.audioMuted : t.topbar.audioArmed}
+          aria-label={sirenMuted ? t.topbar.audioMuted : t.topbar.audioArmed}
+          className="inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer hover:border-[#005EFF]/50"
+          style={{
+            backgroundColor: sirenMuted ? 'rgba(245, 158, 11, 0.12)' : 'var(--vg-surface-subtle)',
+            borderColor: sirenMuted ? 'rgba(245, 158, 11, 0.4)' : 'var(--vg-border)',
+            color: sirenMuted ? '#F59E0B' : 'var(--vg-text-secondary)',
+          }}
+        >
+          {sirenMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+        </button>
+
+        {/* Replay Intro Button */}
+        <button
+          type="button"
+          onClick={onReplayIntro}
+          title={t.topbar.replayIntro}
+          aria-label={t.topbar.replayIntro}
+          data-testid="replay-intro-btn"
+          className="inline-flex items-center justify-center w-8 h-8 rounded-xl border transition-colors cursor-pointer hover:border-[#005EFF]/50"
+          style={{
+            backgroundColor: 'var(--vg-surface-subtle)',
+            borderColor: 'var(--vg-border)',
+            color: 'var(--vg-text-secondary)',
+          }}
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+        </button>
+
+        {/* Cover Screensaver Button */}
+        <button
+          type="button"
+          onClick={onEnterCover}
+          title={t.topbar.coverMode}
+          data-testid="cover-mode-btn"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors cursor-pointer hover:border-[#005EFF]/50"
+          style={{
+            backgroundColor: 'var(--vg-surface-subtle)',
+            borderColor: 'var(--vg-border)',
+            color: 'var(--vg-text)',
+          }}
+        >
+          <MonitorPause className="w-3.5 h-3.5 text-[#005EFF]" />
+          <span className="hidden lg:inline">{t.topbar.coverMode}</span>
+        </button>
+      </div>
+    </header>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\kiosk\MaintenanceCard.tsx ==========
+import { motion } from 'framer-motion';
+import { CalendarClock, CheckCircle2, Clock4, Wrench } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import type { MaintenanceSchedule } from '../../schemas/panel';
+import { formatShortDate } from '../../utils/format';
+
+interface MaintenanceCardProps {
+  maintenance: MaintenanceSchedule;
+  timezone: string;
+}
+
+export function MaintenanceCard({ maintenance, timezone }: MaintenanceCardProps) {
+  const { t, lang } = useLanguage();
+
+  const isOverdue = maintenance.status === 'OVERDUE';
+  const isDueSoon = maintenance.status === 'DUE_SOON';
+
+  const statusMeta = isOverdue
+    ? {
+        label: t.maintenance.statusOverdue,
+        color: '#EF4444',
+        bg: 'rgba(239, 68, 68, 0.13)',
+        border: 'rgba(239, 68, 68, 0.36)',
+        bar: 'linear-gradient(90deg, #DC2626 0%, #EF4444 100%)',
+      }
+    : isDueSoon
+      ? {
+          label: t.maintenance.statusDueSoon,
+          color: '#F59E0B',
+          bg: 'rgba(245, 158, 11, 0.13)',
+          border: 'rgba(245, 158, 11, 0.36)',
+          bar: 'linear-gradient(90deg, #D97706 0%, #F59E0B 100%)',
+        }
+      : {
+          label: t.maintenance.statusOk,
+          color: '#10B981',
+          bg: 'rgba(16, 185, 129, 0.12)',
+          border: 'rgba(16, 185, 129, 0.34)',
+          bar: 'linear-gradient(90deg, #005EFF 0%, #00B8E6 55%, #10B981 100%)',
+        };
+
+  const hoursRatio =
+    maintenance.interval_operating_hours > 0
+      ? Math.min(100, Math.max(0, (maintenance.operating_hours_since_maintenance / maintenance.interval_operating_hours) * 100))
+      : 0;
+
+  const daysVal = Math.round(Math.abs(maintenance.days_remaining));
+  const isNegativeDays = maintenance.days_remaining < 0;
+
+  return (
+    <section
+      className="vg-card rounded-2xl p-4 flex flex-col justify-between gap-3"
+      data-testid="maintenance-card"
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[#005EFF]/12 text-[#005EFF] flex items-center justify-center shrink-0">
+            <Wrench className="w-4 h-4" />
+          </div>
+          <h2 className="text-sm font-bold tracking-tight truncate" style={{ color: 'var(--vg-text)' }}>
+            {t.maintenance.sectionTitle}
+          </h2>
+        </div>
+
+        <span
+          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider border shrink-0"
+          style={{
+            backgroundColor: statusMeta.bg,
+            borderColor: statusMeta.border,
+            color: statusMeta.color,
+          }}
+        >
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          {statusMeta.label}
+        </span>
+      </div>
+
+      {/* Days Remaining + Next Service Date */}
+      <div className="grid grid-cols-2 gap-2.5">
+        <div
+          className="rounded-xl px-3 py-2 border"
+          style={{
+            backgroundColor: 'var(--vg-surface-subtle)',
+            borderColor: 'var(--vg-border)',
+          }}
+        >
+          <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--vg-text-subtle)' }}>
+            {isNegativeDays ? t.maintenance.daysOverdue : t.maintenance.daysRemaining}
+          </div>
+          <div className="flex items-baseline gap-1.5 mt-0.5">
+            <span className="vg-num text-2xl font-extrabold leading-none" style={{ color: statusMeta.color }}>
+              {daysVal}
+            </span>
+            <span className="text-xs font-semibold" style={{ color: 'var(--vg-text-muted)' }}>
+              {t.health.daysUnit}
+            </span>
+          </div>
+        </div>
+
+        <div
+          className="rounded-xl px-3 py-2 border flex flex-col justify-between"
+          style={{
+            backgroundColor: 'var(--vg-surface-subtle)',
+            borderColor: 'var(--vg-border)',
+          }}
+        >
+          <div className="text-[10px] font-semibold uppercase tracking-wider inline-flex items-center gap-1" style={{ color: 'var(--vg-text-subtle)' }}>
+            <CalendarClock className="w-3 h-3" />
+            {t.maintenance.nextServiceDate}
+          </div>
+          <div className="text-xs font-bold mt-1 truncate" style={{ color: 'var(--vg-text)' }}>
+            {formatShortDate(maintenance.next_due_at, timezone, lang)}
+          </div>
+        </div>
+      </div>
+
+      {/* Operating Hours Progress Bar */}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="inline-flex items-center gap-1 font-semibold" style={{ color: 'var(--vg-text-muted)' }}>
+            <Clock4 className="w-3 h-3" />
+            {t.maintenance.operatingHours}
+          </span>
+          <span className="vg-num font-bold" style={{ color: 'var(--vg-text)' }}>
+            {Math.round(maintenance.operating_hours_since_maintenance).toLocaleString('en-US')} /{' '}
+            {Math.round(maintenance.interval_operating_hours).toLocaleString('en-US')} {t.health.hoursUnit}
+          </span>
+        </div>
+
+        <div
+          className="h-2.5 w-full rounded-full overflow-hidden border"
+          style={{
+            backgroundColor: 'var(--vg-surface-subtle)',
+            borderColor: 'var(--vg-border)',
+          }}
+          dir="ltr"
+        >
+          <motion.div
+            className="h-full rounded-full"
+            initial={false}
+            animate={{ width: `${hoursRatio}%` }}
+            transition={{ duration: 0.6, ease: 'easeOut' }}
+            style={{ background: statusMeta.bar }}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\kiosk\TelemetryPanel.tsx ==========
+import { useMemo } from 'react';
+import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import { Activity, Gauge, Radio, Thermometer, Waves, Zap } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import { useTheme } from '../../context/ThemeContext';
+import type { TelemetryPoint } from '../../schemas/panel';
+import { formatChartTick } from '../../utils/format';
+
+interface TelemetryPanelProps {
+  latest: TelemetryPoint | null;
+  history: TelemetryPoint[];
+  timezone: string;
+  stale: boolean;
+}
+
+interface ChartRow {
+  time: string;
+  voltage: number;
+  current: number;
+}
+
+export function TelemetryPanel({ latest, history, timezone, stale }: TelemetryPanelProps) {
+  const { t } = useLanguage();
+  const { isDark } = useTheme();
+
+  const chartData = useMemo<ChartRow[]>(() => {
+    return history.slice(-60).map((pt) => ({
+      time: formatChartTick(pt.recorded_at, timezone),
+      voltage: Number(pt.panel_voltage_v.toFixed(2)),
+      current: Number(pt.panel_current_a.toFixed(2)),
+    }));
+  }, [history, timezone]);
+
+  const voltageDomain = useMemo<[number, number]>(() => {
+    if (chartData.length === 0) return [380, 420];
+    const vals = chartData.map((d) => d.voltage);
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const pad = Math.max(4, (max - min) * 0.25);
+    return [Math.floor(min - pad), Math.ceil(max + pad)];
+  }, [chartData]);
+
+  const currentDomain = useMemo<[number, number]>(() => {
+    if (chartData.length === 0) return [0, 160];
+    const vals = chartData.map((d) => d.current);
+    const min = Math.min(...vals);
+    const max = Math.max(...vals);
+    const pad = Math.max(4, (max - min) * 0.25);
+    return [Math.max(0, Math.floor(min - pad)), Math.ceil(max + pad)];
+  }, [chartData]);
+
+  const kpis = [
+    {
+      key: 'voltage',
+      label: t.telemetry.voltage,
+      value: latest ? latest.panel_voltage_v.toFixed(1) : '—',
+      unit: 'V',
+      accent: '#00B8E6',
+      icon: Zap,
+      warn: latest ? latest.panel_voltage_v > 440 || latest.panel_voltage_v < 360 : false,
+    },
+    {
+      key: 'current',
+      label: t.telemetry.current,
+      value: latest ? latest.panel_current_a.toFixed(1) : '—',
+      unit: 'A',
+      accent: '#10B981',
+      icon: Activity,
+      warn: false,
+    },
+    {
+      key: 'pf',
+      label: t.telemetry.powerFactor,
+      value: latest?.power_factor != null ? latest.power_factor.toFixed(2) : '—',
+      unit: 'cos φ',
+      accent: '#005EFF',
+      icon: Gauge,
+      warn: latest?.power_factor != null ? latest.power_factor < 0.92 : false,
+    },
+    {
+      key: 'freq',
+      label: t.telemetry.frequency,
+      value: latest?.frequency_hz != null ? latest.frequency_hz.toFixed(2) : '—',
+      unit: 'Hz',
+      accent: '#64748B',
+      icon: Radio,
+      warn: false,
+    },
+    {
+      key: 'temp',
+      label: t.telemetry.ambientTemp,
+      value: latest?.ambient_temp_c != null ? latest.ambient_temp_c.toFixed(1) : '—',
+      unit: '°C',
+      accent: '#F59E0B',
+      icon: Thermometer,
+      warn: latest?.ambient_temp_c != null ? latest.ambient_temp_c > 48 : false,
+    },
+    {
+      key: 'thd',
+      label: t.telemetry.thdVoltage,
+      value: latest?.thd_voltage_pct != null ? latest.thd_voltage_pct.toFixed(1) : '—',
+      unit: '%',
+      accent: '#00B8E6',
+      icon: Waves,
+      warn: latest?.thd_voltage_pct != null ? latest.thd_voltage_pct > 5.0 : false,
+    },
+  ];
+
+  return (
+    <section
+      className={`vg-card rounded-2xl p-4 flex flex-col gap-3.5 h-full transition-opacity duration-300 ${
+        stale ? 'opacity-70' : 'opacity-100'
+      }`}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-7 h-7 rounded-lg bg-[#005EFF]/12 text-[#005EFF] flex items-center justify-center shrink-0">
+            <Activity className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-sm font-bold tracking-tight truncate" style={{ color: 'var(--vg-text)' }}>
+              {t.telemetry.sectionTitle}
+            </h2>
+            <p className="text-[11px] truncate" style={{ color: 'var(--vg-text-muted)' }}>
+              {t.telemetry.nominalRef}
+            </p>
+          </div>
+        </div>
+
+        {/* Dual-axis Legend */}
+        <div className="flex items-center gap-3 text-[11px] font-semibold shrink-0">
+          <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--vg-text-secondary)' }}>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#00B8E6]" />
+            {t.telemetry.voltageAxis}
+          </span>
+          <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--vg-text-secondary)' }}>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#10B981]" />
+            {t.telemetry.currentAxis}
+          </span>
+        </div>
+      </div>
+
+      {/* 6 Compact Live Electrical KPI Tiles */}
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+        {kpis.map((item) => {
+          const Icon = item.icon;
+          const highlightColor = item.warn ? '#F59E0B' : item.accent;
+          return (
+            <div
+              key={item.key}
+              className="rounded-xl px-2.5 py-2 border flex flex-col justify-between gap-1"
+              style={{
+                backgroundColor: 'var(--vg-surface-subtle)',
+                borderColor: item.warn ? 'rgba(245, 158, 11, 0.42)' : 'var(--vg-border)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span
+                  className="text-[10px] font-semibold truncate"
+                  style={{ color: 'var(--vg-text-muted)' }}
+                  title={item.label}
+                >
+                  {item.label}
+                </span>
+                <Icon className="w-3 h-3 shrink-0" style={{ color: highlightColor }} />
+              </div>
+              <div className="flex items-baseline gap-1 vg-num">
+                <span
+                  className="text-lg font-extrabold leading-none tracking-tight"
+                  style={{ color: item.warn ? '#F59E0B' : 'var(--vg-text)' }}
+                >
+                  {item.value}
+                </span>
+                <span className="text-[10px] font-semibold" style={{ color: 'var(--vg-text-subtle)' }}>
+                  {item.unit}
+                </span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Dual-Axis Live Rolling Chart (Strict 60-point memory cap) */}
+      <div
+        className="flex-1 min-h-[175px] rounded-xl border p-2.5 relative"
+        style={{
+          backgroundColor: 'var(--vg-surface-subtle)',
+          borderColor: 'var(--vg-border)',
+        }}
+        dir="ltr"
+      >
+        {chartData.length === 0 ? (
+          <div className="w-full h-full flex items-center justify-center text-xs text-[var(--vg-text-muted)]">
+            {t.telemetry.noSamples}
+          </div>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <ComposedChart data={chartData} margin={{ top: 8, right: 6, left: -14, bottom: 0 }}>
+              <defs>
+                <linearGradient id="vgVoltageFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#00B8E6" stopOpacity={isDark ? 0.34 : 0.24} />
+                  <stop offset="100%" stopColor="#00B8E6" stopOpacity={0.0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 4" stroke="var(--vg-chart-grid)" vertical={false} />
+              <XAxis
+                dataKey="time"
+                tick={{ fill: 'var(--vg-chart-axis)', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={false}
+                minTickGap={28}
+              />
+              <YAxis
+                yAxisId="left"
+                domain={voltageDomain}
+                tick={{ fill: '#00B8E6', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={false}
+                width={48}
+                tickFormatter={(v: number) => `${v}V`}
+              />
+              <YAxis
+                yAxisId="right"
+                orientation="right"
+                domain={currentDomain}
+                tick={{ fill: '#10B981', fontSize: 10, fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={false}
+                width={46}
+                tickFormatter={(v: number) => `${v}A`}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: isDark ? '#0E1629' : '#FFFFFF',
+                  borderColor: isDark ? '#334155' : '#E2E8F0',
+                  borderRadius: '12px',
+                  fontSize: '12px',
+                  fontFamily: 'JetBrains Mono, monospace',
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+                  color: isDark ? '#F1F5F9' : '#08183A',
+                }}
+                formatter={(value: unknown, name: string) => {
+                  const num = typeof value === 'number' ? value.toFixed(1) : String(value);
+                  if (name === 'voltage') return [`${num} V`, t.telemetry.voltage];
+                  return [`${num} A`, t.telemetry.current];
+                }}
+              />
+              <Area
+                yAxisId="left"
+                type="monotone"
+                dataKey="voltage"
+                stroke="#00B8E6"
+                strokeWidth={2.2}
+                fill="url(#vgVoltageFill)"
+                isAnimationActive={false}
+                dot={false}
+                activeDot={{ r: 4, fill: '#00DCFF', stroke: '#005EFF', strokeWidth: 2 }}
+              />
+              <Line
+                yAxisId="right"
+                type="monotone"
+                dataKey="current"
+                stroke="#10B981"
+                strokeWidth={2.2}
+                isAnimationActive={false}
+                dot={false}
+                activeDot={{ r: 4, fill: '#34D399', stroke: '#059669', strokeWidth: 2 }}
+              />
+            </ComposedChart>
+          </ResponsiveContainer>
+        )}
+
+        <div
+          className="pointer-events-none absolute bottom-1.5 right-3 text-[10px] vg-num opacity-70"
+          style={{ color: 'var(--vg-text-subtle)' }}
+        >
+          {chartData.length}/60 {t.telemetry.samplesCount}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\kiosk\WatchdogBanner.tsx ==========
+import { AlertTriangle, WifiOff } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
+import type { WsConnectionState } from '../../hooks/useLivePanel';
+import { formatDuration } from '../../utils/format';
+
+interface WatchdogBannerProps {
+  wsState: WsConnectionState;
+  heartbeatAgeSeconds: number | null;
+}
+
+export function WatchdogBanner({ wsState, heartbeatAgeSeconds }: WatchdogBannerProps) {
+  const { t, lang } = useLanguage();
+  const wsDown = wsState !== 'connected';
+
+  return (
+    <div
+      role="alert"
+      data-testid="watchdog-banner"
+      className="rounded-2xl px-4 py-2.5 border flex items-center justify-between gap-3 flex-wrap shrink-0"
+      style={{
+        backgroundColor: 'rgba(245, 158, 11, 0.14)',
+        borderColor: 'rgba(245, 158, 11, 0.5)',
+        color: 'var(--vg-text)',
+      }}
+    >
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-8 h-8 rounded-xl bg-[#F59E0B]/20 text-[#F59E0B] flex items-center justify-center shrink-0 animate-pulse">
+          {wsDown ? <WifiOff className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+        </div>
+        <div className="min-w-0">
+          <div className="text-xs sm:text-sm font-extrabold tracking-wide text-[#F59E0B]">
+            {t.watchdog.title}
+          </div>
+          <p className="text-[11px] sm:text-xs" style={{ color: 'var(--vg-text-secondary)' }}>
+            {wsDown ? t.watchdog.wsDisconnected : t.watchdog.staleWarning}
+          </p>
+        </div>
+      </div>
+
+      <div
+        className="text-xs font-bold px-3 py-1 rounded-xl border shrink-0"
+        style={{
+          backgroundColor: 'var(--vg-surface)',
+          borderColor: 'rgba(245, 158, 11, 0.45)',
+          color: '#F59E0B',
+        }}
+      >
+        {heartbeatAgeSeconds !== null ? (
+          <span>
+            {t.watchdog.lastUpdateAgo}{' '}
+            <span className="vg-num">{formatDuration(heartbeatAgeSeconds, lang)}</span>
+          </span>
+        ) : (
+          <span>{t.watchdog.noHeartbeatYet}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\ModeSwitcherPill.tsx ==========
+import { Cpu, Monitor, Smartphone } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { useLanguage } from '../context/LanguageContext';
+
+interface ModeSwitcherPillProps {
+  hidden?: boolean;
+}
+
+/**
+ * Discreet floating navigation pill between /kiosk, /mobile, and /simulator.
+ * Automatically hides when `?strict=1` is present in the URL (production kiosk lock)
+ * or when `hidden` is true (e.g., during Fire Alarm, Onboarding, or Cover Mode).
+ */
+export function ModeSwitcherPill({ hidden = false }: ModeSwitcherPillProps) {
+  const { search } = useLocation();
+  const { t } = useLanguage();
+
+  const params = new URLSearchParams(search);
+  if (hidden || params.get('strict') === '1') {
+    return null;
+  }
+
+  const items = [
+    { to: '/kiosk', label: t.nav.kiosk, Icon: Monitor },
+    { to: '/mobile', label: t.nav.mobile, Icon: Smartphone },
+    { to: '/simulator', label: t.nav.simulator, Icon: Cpu },
+  ];
+
+  return (
+    <nav
+      aria-label="Workspace Views"
+      data-testid="mode-switcher-pill"
+      className="fixed bottom-3.5 end-4 z-30 inline-flex items-center gap-1 rounded-full p-1 border backdrop-blur-md"
+      style={{
+        backgroundColor: 'color-mix(in srgb, var(--vg-surface) 88%, transparent)',
+        borderColor: 'var(--vg-border-strong)',
+        boxShadow: 'var(--vg-card-shadow)',
+      }}
+    >
+      {items.map(({ to, label, Icon }) => (
+        <NavLink
+          key={to}
+          to={to}
+          className={({ isActive }) =>
+            `inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold transition-all ${
+              isActive
+                ? 'bg-[#005EFF] text-white shadow-sm'
+                : 'text-[var(--vg-text-muted)] hover:text-[var(--vg-text)]'
+            }`
+          }
+        >
+          <Icon className="w-3.5 h-3.5" />
+          <span>{label}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\OnboardingSplash.tsx ==========
+import { useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
+import { motion } from 'framer-motion';
+import { CheckCircle2, Loader2, ShieldCheck, SkipForward } from 'lucide-react';
+import { VARGuardLogo } from './VARGuardLogo';
+import { useLanguage } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
+import type { WsConnectionState } from '../hooks/useLivePanel';
+
+interface OnboardingSplashProps {
+  wsState: WsConnectionState;
+  hasSnapshot: boolean;
+  hardwareOnline: boolean;
+  panelId: string;
+  onComplete: () => void;
+}
+
+export function OnboardingSplash({
+  wsState,
+  hasSnapshot,
+  hardwareOnline,
+  panelId,
+  onComplete,
+}: OnboardingSplashProps) {
+  const { t, lang } = useLanguage();
+  const { isDark } = useTheme();
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const completedRef = useRef<boolean>(false);
+  const [stage, setStage] = useState<'assembling' | 'handshake' | 'ready'>('assembling');
+
+  const finishSafely = () => {
+    if (completedRef.current) return;
+    completedRef.current = true;
+    onComplete();
+  };
+
+  // GSAP precision timeline for Stage 1 (0.0s - 1.8s) & Stage 2 (1.8s - 3.0s)
+  useEffect(() => {
+    const container = rootRef.current;
+    if (!container) return;
+
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({ defaults: { ease: 'power4.out' } });
+
+      // Initial hidden assembly positions
+      gsap.set('#v-letter', { x: -78, y: -26, opacity: 0, scale: 0.9, transformOrigin: 'center center' });
+      gsap.set('#r-letter', { x: 78, y: 26, opacity: 0, scale: 0.9, transformOrigin: 'center center' });
+      gsap.set('#lightning-bolt', {
+        y: -58,
+        x: 34,
+        scale: 0.65,
+        opacity: 0,
+        transformOrigin: 'center center',
+      });
+      gsap.set('#orbital-arc', {
+        opacity: 0,
+        scale: 0.78,
+        rotation: -24,
+        transformOrigin: 'center center',
+      });
+      gsap.set('#wordmark-var', { y: 18, opacity: 0 });
+      gsap.set('#wordmark-guard', { y: 18, x: -10, opacity: 0 });
+      gsap.set('[data-onboarding-pulse]', { scale: 0.5, opacity: 0 });
+      gsap.set('[data-onboarding-sub]', { y: 14, opacity: 0 });
+      gsap.set('[data-onboarding-boot]', { y: 12, opacity: 0 });
+
+      // Stage 1: V & R glide inward from opposing angles (0.05s - 0.85s)
+      tl.to('#v-letter', { x: 0, y: 0, opacity: 1, scale: 1, duration: 0.85 }, 0.08)
+        .to('#r-letter', { x: 0, y: 0, opacity: 1, scale: 1, duration: 0.85 }, 0.08)
+        // Electric Cyan Lightning Bolt strikes diagonally down the seam (0.62s - 1.15s)
+        .to(
+          '#lightning-bolt',
+          {
+            x: 0,
+            y: 0,
+            scale: 1,
+            opacity: 1,
+            duration: 0.52,
+            ease: 'expo.out',
+          },
+          0.62,
+        )
+        // Cyan energy shockwave pulse at strike impact
+        .to(
+          '[data-onboarding-pulse]',
+          {
+            scale: 1.38,
+            opacity: 0.55,
+            duration: 0.36,
+            ease: 'power2.out',
+          },
+          0.74,
+        )
+        .to(
+          '[data-onboarding-pulse]',
+          {
+            scale: 1.85,
+            opacity: 0,
+            duration: 0.6,
+            ease: 'power2.inOut',
+          },
+          1.05,
+        )
+        // Orbital Energy Arc sweeps around V-R monogram (0.95s - 1.75s)
+        .to(
+          '#orbital-arc',
+          {
+            opacity: 1,
+            scale: 1,
+            rotation: 0,
+            duration: 0.8,
+            ease: 'power3.out',
+          },
+          0.95,
+        )
+        // Stage 2: Brand Wordmark & Handshake Reveal (1.72s - 2.45s)
+        .call(() => setStage('handshake'), undefined, 1.72)
+        .to('#wordmark-var', { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }, 1.74)
+        .to('#wordmark-guard', { y: 0, x: 0, opacity: 1, duration: 0.55, ease: 'power3.out' }, 1.86)
+        .to('[data-onboarding-sub]', { y: 0, opacity: 1, duration: 0.45, ease: 'power2.out' }, 2.02)
+        .to('[data-onboarding-boot]', { y: 0, opacity: 1, duration: 0.45, ease: 'power2.out' }, 2.12)
+        .call(() => setStage('ready'), undefined, 2.75);
+    }, container);
+
+    const autoTimer = window.setTimeout(() => {
+      finishSafely();
+    }, 3350);
+
+    return () => {
+      window.clearTimeout(autoTimer);
+      ctx.revert();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const bootStatusLabel = (() => {
+    if (stage === 'assembling') return t.onboarding.connecting;
+    if (stage === 'handshake') {
+      return hasSnapshot ? t.onboarding.verifyingSafety : t.onboarding.syncingTelemetry;
+    }
+    if (hasSnapshot && (wsState === 'connected' || hardwareOnline)) {
+      return t.onboarding.ready;
+    }
+    return t.onboarding.offlineStandby;
+  })();
+
+  const isSynced = stage === 'ready' && hasSnapshot;
+
+  return (
+    <motion.div
+      ref={rootRef}
+      initial={{ opacity: 1 }}
+      exit={{ opacity: 0, scale: 1.02 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center vg-dot-grid overflow-hidden"
+      style={{
+        backgroundColor: 'var(--vg-canvas)',
+        color: 'var(--vg-text)',
+      }}
+      data-testid="onboarding-splash"
+    >
+      {/* Subtle architectural radial ambient glow */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: isDark
+            ? 'radial-gradient(circle at 50% 45%, rgba(0, 94, 255, 0.14) 0%, rgba(0, 220, 255, 0.04) 32%, transparent 66%)'
+            : 'radial-gradient(circle at 50% 45%, rgba(0, 94, 255, 0.08) 0%, rgba(0, 220, 255, 0.04) 35%, transparent 66%)',
+        }}
+      />
+
+      {/* Top Corner Metadata & Skip Button */}
+      <div className="absolute top-6 inset-x-6 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs font-medium tracking-wider uppercase text-[var(--vg-text-muted)]">
+          <ShieldCheck className="w-4 h-4 text-[#005EFF]" />
+          <span className="vg-num">{panelId}</span>
+          <span className="opacity-40">•</span>
+          <span>{t.onboarding.version}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={finishSafely}
+          className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer border"
+          style={{
+            backgroundColor: 'var(--vg-surface)',
+            borderColor: 'var(--vg-border)',
+            color: 'var(--vg-text-muted)',
+          }}
+        >
+          <span>{t.onboarding.skip}</span>
+          <SkipForward className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* Center Stage: Animated Multi-Layer SVG Logo */}
+      <div className="relative flex flex-col items-center justify-center px-6 max-w-2xl w-full">
+        {/* Cyan Lightning Impact Pulse Ring */}
+        <div
+          data-onboarding-pulse
+          className="pointer-events-none absolute top-[26%] w-56 h-56 rounded-full"
+          style={{
+            border: '2px solid rgba(0, 220, 255, 0.55)',
+            boxShadow: '0 0 60px rgba(0, 220, 255, 0.32)',
+          }}
+        />
+
+        <div className="w-full max-w-[420px] sm:max-w-[460px]">
+          <VARGuardLogo variant="full" exposePartIds className="w-full h-auto" />
+        </div>
+
+        {/* Localized Brand Subtitle */}
+        <p
+          data-onboarding-sub
+          className={`mt-4 text-center font-semibold tracking-tight text-base sm:text-lg ${
+            lang === 'ar' ? 'leading-relaxed' : ''
+          }`}
+          style={{ color: 'var(--vg-text-secondary)' }}
+        >
+          {t.brand.subtitle}
+        </p>
+
+        {/* Stage 2: Live System Handshake Bar */}
+        <div
+          data-onboarding-boot
+          className="mt-7 w-full max-w-md rounded-2xl px-4 py-3 border flex flex-col gap-2.5"
+          style={{
+            backgroundColor: 'var(--vg-surface)',
+            borderColor: 'var(--vg-border)',
+            boxShadow: 'var(--vg-card-shadow)',
+          }}
+        >
+          <div className="flex items-center justify-between gap-3 text-xs sm:text-sm font-medium">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {isSynced ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-[#10B981]" />
+              ) : (
+                <Loader2 className="w-4 h-4 shrink-0 text-[#005EFF] animate-spin" />
+              )}
+              <span className="truncate" style={{ color: 'var(--vg-text)' }}>
+                {bootStatusLabel}
+              </span>
+            </div>
+            <span
+              className="vg-num text-[11px] font-semibold px-2 py-0.5 rounded-full shrink-0"
+              style={{
+                backgroundColor: isSynced ? 'rgba(16, 185, 129, 0.12)' : 'rgba(0, 94, 255, 0.12)',
+                color: isSynced ? '#10B981' : '#005EFF',
+              }}
+            >
+              {wsState === 'connected' ? 'WS OK' : 'SYNC'}
+            </span>
+          </div>
+
+          <div className="h-1.5 w-full rounded-full overflow-hidden bg-[var(--vg-border)]">
+            <motion.div
+              className="h-full rounded-full"
+              style={{
+                backgroundImage: isSynced
+                  ? 'linear-gradient(90deg, #005EFF 0%, #00DCFF 55%, #10B981 100%)'
+                  : 'linear-gradient(90deg, #005EFF 0%, #00DCFF 100%)',
+              }}
+              initial={{ width: '12%' }}
+              animate={{
+                width: stage === 'assembling' ? '38%' : stage === 'handshake' ? '78%' : '100%',
+              }}
+              transition={{ duration: 0.55, ease: 'easeOut' }}
+            />
+          </div>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\components\VARGuardLogo.tsx ==========
+import { useId } from 'react';
+import { useTheme } from '../context/ThemeContext';
+
+export interface VARGuardLogoProps {
+  variant?: 'full' | 'horizontal' | 'monogram';
+  showTagline?: boolean;
+  taglineText?: string;
+  className?: string;
+  /** Attach standard semantic IDs (#v-letter, #r-letter, #lightning-bolt, #orbital-arc, #wordmark-var, #wordmark-guard) */
+  exposePartIds?: boolean;
+  /** Override theme (defaults to active ThemeContext) */
+  forceTheme?: 'light' | 'dark';
+}
+
+/**
+ * Precision multi-layer vector recreation of the VARGuard brand mark.
+ * Automatically adapts V, R, and VAR ink between Deep Midnight Navy (#08183A) in Day Mode
+ * and crisp Platinum White (#F1F5F9) in Night Mode, while preserving the electric
+ * Royal Blue (#005EFF) -> Arc Cyan (#00DCFF) lightning bolt, orbital arc, and Guard wordmark.
+ */
+export function VARGuardLogo({
+  variant = 'full',
+  showTagline = false,
+  taglineText = 'POWER FACTOR CORRECTION • SMART PANEL',
+  className = '',
+  exposePartIds = false,
+  forceTheme,
+}: VARGuardLogoProps) {
+  const uid = useId().replace(/:/g, '');
+  const { isDark: ctxDark } = useTheme();
+  const isDark = forceTheme ? forceTheme === 'dark' : ctxDark;
+
+  const inkPrimary = isDark ? '#F1F5F9' : '#08183A';
+  const inkHighlight = isDark ? '#FFFFFF' : '#18376F';
+  const inkShadow = isDark ? '#CBD5E1' : '#040C1E';
+  const facetAccent = isDark ? 'rgba(0, 220, 255, 0.24)' : 'rgba(0, 94, 255, 0.35)';
+
+  const idAttr = (name: string) => (exposePartIds ? name : undefined);
+
+  if (variant === 'horizontal') {
+    return (
+      <div className={`inline-flex items-center gap-2.5 select-none ${className}`} dir="ltr">
+        <svg
+          viewBox="90 16 375 215"
+          className="h-9 w-auto shrink-0 overflow-visible"
+          role="img"
+          aria-label="VARGuard Monogram"
+        >
+          <defs>
+            <linearGradient id={`${uid}-bolt`} x1="215" y1="224" x2="345" y2="20" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#005EFF" />
+              <stop offset="52%" stopColor="#00AEFF" />
+              <stop offset="100%" stopColor="#00F0FF" />
+            </linearGradient>
+            <linearGradient id={`${uid}-arc-top`} x1="330" y1="45" x2="452" y2="112" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#005EFF" />
+              <stop offset="55%" stopColor="#00B8FF" />
+              <stop offset="100%" stopColor="#00ECFF" />
+            </linearGradient>
+            <linearGradient id={`${uid}-arc-bot`} x1="100" y1="198" x2="255" y2="165" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#005EFF" />
+              <stop offset="60%" stopColor="#00A8FF" />
+              <stop offset="100%" stopColor="#00E5FF" />
+            </linearGradient>
+            <linearGradient id={`${uid}-ink`} x1="115" y1="78" x2="425" y2="208" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor={inkHighlight} />
+              <stop offset="45%" stopColor={inkPrimary} />
+              <stop offset="100%" stopColor={inkShadow} />
+            </linearGradient>
+          </defs>
+
+          {/* Orbital Arc */}
+          <g data-logo-part="orbital-arc">
+            <path
+              d="M332 54 C378 28 438 22 454 46 C467 66 446 98 411 118 C434 94 446 69 436 54 C424 37 377 41 332 54 Z"
+              fill={`url(#${uid}-arc-top)`}
+            />
+            <path
+              d="M158 134 C118 156 96 184 108 205 C121 226 178 220 248 182 C191 206 138 212 126 196 C117 183 132 158 158 134 Z"
+              fill={`url(#${uid}-arc-bot)`}
+            />
+          </g>
+          {/* V */}
+          <g data-logo-part="v-letter">
+            <path
+              d="M118 82 L170 82 L222 157 L244 128 L266 142 L228 204 L202 204 L118 82 Z"
+              fill={`url(#${uid}-ink)`}
+            />
+            <path d="M168 82 L222 157 L215 174 L154 82 Z" fill={facetAccent} />
+          </g>
+          {/* R */}
+          <g data-logo-part="r-letter">
+            <path
+              d="M316 82 L368 82 C406 82 422 100 422 124 C422 146 406 161 384 166 L426 204 L378 204 L338 166 L296 166 L313 139 L364 139 C378 139 385 133 385 123 C385 113 378 108 364 108 L302 108 L316 82 Z"
+              fill={`url(#${uid}-ink)`}
+            />
+          </g>
+          {/* Lightning Bolt */}
+          <g data-logo-part="lightning-bolt">
+            <path
+              d="M342 22 L228 134 L274 134 L218 226 L336 116 L288 116 L342 22 Z"
+              fill={`url(#${uid}-bolt)`}
+            />
+            <path
+              d="M326 42 L254 124 L286 124 L244 198 L314 126 L281 126 L326 42 Z"
+              fill="#E0FAFF"
+              fillOpacity="0.45"
+            />
+          </g>
+        </svg>
+
+        <div className="flex flex-col leading-none">
+          <div className="flex items-baseline tracking-tight font-extrabold text-[19px]">
+            <span style={{ color: inkPrimary }} className="tracking-[0.04em]">
+              VAR
+            </span>
+            <span
+              className="italic font-extrabold bg-clip-text text-transparent ml-[1px]"
+              style={{
+                backgroundImage: 'linear-gradient(95deg, #005EFF 0%, #00A8FF 52%, #00DCFF 100%)',
+              }}
+            >
+              Guard
+            </span>
+          </div>
+          {showTagline && (
+            <span className="text-[9px] font-semibold tracking-[0.18em] text-[#00B8E6] uppercase mt-0.5">
+              {taglineText}
+            </span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const viewBox = variant === 'monogram' ? '92 14 374 220' : showTagline ? '40 12 460 310' : '40 12 460 284';
+
+  return (
+    <svg
+      viewBox={viewBox}
+      className={`select-none overflow-visible ${className}`}
+      role="img"
+      aria-label="VARGuard Smart Panel Logo"
+      style={{ direction: 'ltr' }}
+    >
+      <defs>
+        <linearGradient id={`${uid}-bolt`} x1="215" y1="226" x2="346" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#0052F5" />
+          <stop offset="48%" stopColor="#00A6FF" />
+          <stop offset="100%" stopColor="#00F0FF" />
+        </linearGradient>
+
+        <linearGradient id={`${uid}-bolt-core`} x1="235" y1="204" x2="328" y2="38" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.25" />
+          <stop offset="50%" stopColor="#E0FAFF" stopOpacity="0.82" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.65" />
+        </linearGradient>
+
+        <linearGradient id={`${uid}-arc-top`} x1="330" y1="54" x2="454" y2="96" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#005EFF" />
+          <stop offset="55%" stopColor="#00B4FF" />
+          <stop offset="100%" stopColor="#00EEFF" />
+        </linearGradient>
+
+        <linearGradient id={`${uid}-arc-bot`} x1="100" y1="196" x2="255" y2="174" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#005EFF" />
+          <stop offset="52%" stopColor="#009EFF" />
+          <stop offset="100%" stopColor="#00E6FF" />
+        </linearGradient>
+
+        <linearGradient id={`${uid}-ink-v`} x1="118" y1="80" x2="254" y2="206" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={inkHighlight} />
+          <stop offset="48%" stopColor={inkPrimary} />
+          <stop offset="100%" stopColor={inkShadow} />
+        </linearGradient>
+
+        <linearGradient id={`${uid}-ink-r`} x1="305" y1="80" x2="428" y2="206" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={inkHighlight} />
+          <stop offset="50%" stopColor={inkPrimary} />
+          <stop offset="100%" stopColor={inkShadow} />
+        </linearGradient>
+
+        <linearGradient id={`${uid}-guard`} x1="264" y1="260" x2="482" y2="260" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#005EFF" />
+          <stop offset="55%" stopColor="#00A8FF" />
+          <stop offset="100%" stopColor="#00E0FF" />
+        </linearGradient>
+
+        <filter id={`${uid}-bolt-glow`} x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation={isDark ? '4.5' : '2.2'} result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Layer 1: Orbital Energy Arc (Top-right behind R + Bottom-left sweeping around V) */}
+      <g id={idAttr('orbital-arc')} data-logo-part="orbital-arc">
+        {/* Top-right crescent arc */}
+        <path
+          d="M332 54 C378 26 439 21 456 46 C469 66 447 100 410 120 C434 95 446 69 435 54 C423 36 376 41 332 54 Z"
+          fill={`url(#${uid}-arc-top)`}
+        />
+        {/* Subtle inner cyan rib on top arc */}
+        <path
+          d="M362 42 C402 32 436 36 444 52 C449 62 440 80 422 98 C436 78 441 61 433 52 C423 41 393 38 362 42 Z"
+          fill="#B3F6FF"
+          fillOpacity="0.45"
+        />
+        {/* Bottom-left crescent arc */}
+        <path
+          d="M159 134 C116 156 94 185 107 206 C121 227 180 220 250 181 C192 206 138 213 125 196 C116 183 132 158 159 134 Z"
+          fill={`url(#${uid}-arc-bot)`}
+        />
+        <path
+          d="M142 150 C118 168 109 187 117 199 C127 212 167 210 218 191 C172 204 134 205 125 193 C119 184 127 167 142 150 Z"
+          fill="#80E8FF"
+          fillOpacity="0.38"
+        />
+      </g>
+
+      {/* Layer 2: Geometric Faceted 'V' */}
+      <g id={idAttr('v-letter')} data-logo-part="v-letter">
+        <path
+          d="M118 82 L171 82 L222 156 L243 127 L268 142 L229 204 L202 204 L118 82 Z"
+          fill={`url(#${uid}-ink-v)`}
+        />
+        {/* Sculptural chamfer bevel along left & inner V edge */}
+        <path d="M118 82 L132 82 L212 197 L202 204 L118 82 Z" fill={inkHighlight} fillOpacity={isDark ? '0.35' : '0.55'} />
+        <path d="M169 82 L222 156 L216 173 L156 82 Z" fill={facetAccent} />
+        <path d="M222 156 L243 127 L256 135 L224 184 L222 156 Z" fill="#007BFF" fillOpacity={isDark ? '0.55' : '0.78'} />
+      </g>
+
+      {/* Layer 3: Geometric Faceted 'R' (Diagonally cleaved along lightning seam) */}
+      <g id={idAttr('r-letter')} data-logo-part="r-letter">
+        <path
+          d="M317 82 L369 82 C407 82 424 100 424 124 C424 146 408 161 385 166 L427 204 L378 204 L338 166 L295 166 L313 139 L365 139 C379 139 386 133 386 123 C386 113 379 108 365 108 L303 108 L317 82 Z"
+          fill={`url(#${uid}-ink-r)`}
+        />
+        {/* Machined bevel highlight on top bar and leg */}
+        <path
+          d="M317 82 L369 82 C398 82 414 94 419 110 C411 98 396 91 368 91 L312 91 L317 82 Z"
+          fill={inkHighlight}
+          fillOpacity={isDark ? '0.4' : '0.6'}
+        />
+        <path
+          d="M372 166 L385 166 L427 204 L413 204 L372 166 Z"
+          fill={facetAccent}
+        />
+      </g>
+
+      {/* Layer 4: Central Electric Lightning Bolt */}
+      <g
+        id={idAttr('lightning-bolt')}
+        data-logo-part="lightning-bolt"
+        filter={`url(#${uid}-bolt-glow)`}
+      >
+        <path
+          d="M344 20 L227 134 L274 134 L217 227 L338 115 L289 115 L344 20 Z"
+          fill={`url(#${uid}-bolt)`}
+        />
+        {/* Inner high-voltage arc facet */}
+        <path
+          d="M329 40 L252 124 L287 124 L242 201 L317 125 L281 125 L329 40 Z"
+          fill={`url(#${uid}-bolt-core)`}
+        />
+      </g>
+
+      {/* Layer 5: Wordmark (VAR + italicized electric Guard) */}
+      {variant === 'full' && (
+        <g>
+          {/* #wordmark-var: Custom geometric V A R matching the brand typography */}
+          <g id={idAttr('wordmark-var')} data-logo-part="wordmark-var" fill={inkPrimary}>
+            {/* Wide Geometric V */}
+            <path d="M56 239 H76 L96 270 L116 239 H136 L104 285 H88 L56 239 Z" />
+            {/* Stylized Geometric A with open triangular chevron peak */}
+            <path d="M161 239 H176 L208 285 H188 L168.5 255 L149 285 H129 L161 239 Z" />
+            <path d="M168.5 268 L178 285 H159 L168.5 268 Z" />
+            {/* Bold Geometric R */}
+            <path d="M214 239 H253 C265 239 272 245 272 254.5 C272 262.5 266.5 268 257.5 269.5 L273 285 H253.5 L240 270.5 H230 V285 H214 V239 Z M230 250 V260 H250 C254.5 260 257 258 257 255 C257 252 254.5 250 250 250 H230 Z" />
+          </g>
+
+          {/* #wordmark-guard: Slanted bold electric blue-to-cyan Guard */}
+          <g id={idAttr('wordmark-guard')} data-logo-part="wordmark-guard">
+            <text
+              x="278"
+              y="285"
+              fill={`url(#${uid}-guard)`}
+              fontFamily="'Plus Jakarta Sans', system-ui, sans-serif"
+              fontWeight="800"
+              fontStyle="italic"
+              fontSize="60"
+              letterSpacing="-1.5"
+            >
+              Guard
+            </text>
+          </g>
+        </g>
+      )}
+
+      {/* Optional Brand Tagline */}
+      {variant === 'full' && showTagline && (
+        <text
+          x="270"
+          y="311"
+          textAnchor="middle"
+          fill="#00B8E6"
+          fontFamily="'Plus Jakarta Sans', system-ui, sans-serif"
+          fontWeight="700"
+          fontSize="13.5"
+          letterSpacing="3.2"
+        >
+          {taglineText}
+        </text>
+      )}
+    </svg>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\context\LanguageContext.tsx ==========
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { translations, type Language, type Translations } from '../i18n/translations';
+
+interface LanguageContextValue {
+  lang: Language;
+  isRtl: boolean;
+  dir: 'rtl' | 'ltr';
+  t: Translations;
+  setLang: (next: Language) => void;
+  toggleLang: () => void;
+}
+
+const STORAGE_KEY = 'varguard.lang';
+
+const LanguageContext = createContext<LanguageContextValue | null>(null);
+
+function readInitialLang(): Language {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'ar' || saved === 'en') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access issues
+  }
+  return 'en';
+}
+
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const [lang, setLangState] = useState<Language>(readInitialLang);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.lang = lang;
+    root.dir = lang === 'ar' ? 'rtl' : 'ltr';
+    try {
+      localStorage.setItem(STORAGE_KEY, lang);
+    } catch {
+      // Ignore storage access issues
+    }
+  }, [lang]);
+
+  const setLang = useCallback((next: Language) => {
+    setLangState(next);
+  }, []);
+
+  const toggleLang = useCallback(() => {
+    setLangState((prev) => (prev === 'en' ? 'ar' : 'en'));
+  }, []);
+
+  const value = useMemo<LanguageContextValue>(
+    () => ({
+      lang,
+      isRtl: lang === 'ar',
+      dir: lang === 'ar' ? 'rtl' : 'ltr',
+      t: translations[lang],
+      setLang,
+      toggleLang,
+    }),
+    [lang, setLang, toggleLang],
+  );
+
+  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+}
+
+export function useLanguage(): LanguageContextValue {
+  const ctx = useContext(LanguageContext);
+  if (!ctx) {
+    throw new Error('useLanguage must be used within a LanguageProvider');
+  }
+  return ctx;
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\context\ThemeContext.tsx ==========
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+
+export type ThemeMode = 'light' | 'dark';
+
+interface ThemeContextValue {
+  theme: ThemeMode;
+  isDark: boolean;
+  setTheme: (next: ThemeMode) => void;
+  toggleTheme: () => void;
+}
+
+const STORAGE_KEY = 'varguard.theme';
+
+const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+function readInitialTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'dark' || saved === 'light') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access errors in restricted kiosks
+  }
+  return 'light';
+}
+
+export function ThemeProvider({ children }: { children: React.ReactNode }) {
+  const [theme, setThemeState] = useState<ThemeMode>(readInitialTheme);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute('data-theme', theme);
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#060B18' : '#F4F7FB');
+    }
+
+    try {
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage quota / private mode errors
+    }
+  }, [theme]);
+
+  const setTheme = useCallback((next: ThemeMode) => {
+    setThemeState(next);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+  }, []);
+
+  const value = useMemo<ThemeContextValue>(
+    () => ({
+      theme,
+      isDark: theme === 'dark',
+      setTheme,
+      toggleTheme,
+    }),
+    [theme, setTheme, toggleTheme],
+  );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+export function useTheme(): ThemeContextValue {
+  const ctx = useContext(ThemeContext);
+  if (!ctx) {
+    throw new Error('useTheme must be used within a ThemeProvider');
+  }
+  return ctx;
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\hooks\useLivePanel.ts ==========
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessEventDataSchema,
+  ComponentSchema,
+  FireAlarmStateSchema,
+  HardwareStatusSchema,
+  MaintenanceScheduleSchema,
+  NotificationEventDataSchema,
+  SystemSnapshotSchema,
+  TelemetryHistorySchema,
+  TelemetryUpdateEventDataSchema,
+  WsEnvelopeSchema,
+  type AccessEventData,
+  type NotificationEvent,
+  type SystemSnapshot,
+  type SystemStatus,
+  type TelemetryPoint,
+} from '../schemas/panel';
+import { computeSystemStatus } from '../utils/format';
+
+export type WsConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'disconnected';
+
+export interface UnauthorizedAlertState {
+  biometricId: string;
+  message: string;
+  timestamp: string;
+}
+
+export interface LivePanelState {
+  snapshot: SystemSnapshot | null;
+  telemetryHistory: TelemetryPoint[];
+  wsState: WsConnectionState;
+  isHydrating: boolean;
+  hydrationError: string | null;
+  nowMs: number;
+  isHardwareStale: boolean;
+  heartbeatAgeSeconds: number | null;
+  doorOpenElapsedSeconds: number | null;
+  effectiveSystemStatus: SystemStatus;
+  latestUnauthorizedAlert: UnauthorizedAlertState | null;
+  latestNotification: NotificationEvent | null;
+  wakeEventSeq: number;
+  refreshNow: () => Promise<void>;
+}
+
+const MAX_HISTORY_POINTS = 60;
+const PING_INTERVAL_MS = 15_000;
+const PONG_TIMEOUT_MS = 5_000;
+const BASE_RECONNECT_MS = 1_000;
+const MAX_RECONNECT_MS = 15_000;
+const UNAUTHORIZED_ALERT_TTL_MS = 30_000;
+
+function buildWsUrl(): string {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${protocol}//${window.location.host}/ws/live`;
+}
+
+export function useLivePanel(): LivePanelState {
+  const [snapshot, setSnapshot] = useState<SystemSnapshot | null>(null);
+  const [telemetryHistory, setTelemetryHistory] = useState<TelemetryPoint[]>([]);
+  const [wsState, setWsState] = useState<WsConnectionState>('connecting');
+  const [isHydrating, setIsHydrating] = useState<boolean>(true);
+  const [hydrationError, setHydrationError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [latestUnauthorizedAlert, setLatestUnauthorizedAlert] = useState<UnauthorizedAlertState | null>(null);
+  const [latestNotification, setLatestNotification] = useState<NotificationEvent | null>(null);
+  const [wakeEventSeq, setWakeEventSeq] = useState<number>(0);
+
+  // Clock offset (serverMs - clientMs) so watchdog handles minor client/server clock skew safely
+  const serverClockOffsetMsRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(false);
+  const wsRef = useRef<WebSocket | null>(null);
+  const connGenRef = useRef<number>(0);
+  const reconnectAttemptRef = useRef<number>(0);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const pingTimerRef = useRef<number | null>(null);
+  const pongTimerRef = useRef<number | null>(null);
+
+  const clearSocketTimers = useCallback(() => {
+    if (pingTimerRef.current !== null) {
+      window.clearInterval(pingTimerRef.current);
+      pingTimerRef.current = null;
+    }
+    if (pongTimerRef.current !== null) {
+      window.clearTimeout(pongTimerRef.current);
+      pongTimerRef.current = null;
+    }
+  }, []);
+
+  const syncServerClock = useCallback((serverIso: string | null | undefined) => {
+    if (!serverIso) return;
+    const serverMs = Date.parse(serverIso);
+    if (!Number.isNaN(serverMs)) {
+      serverClockOffsetMsRef.current = serverMs - Date.now();
+    }
+  }, []);
+
+  const hydrateFromRest = useCallback(async () => {
+    try {
+      const [snapRes, histRes] = await Promise.all([
+        fetch('/api/v1/system/snapshot', { cache: 'no-store' }),
+        fetch(`/api/v1/telemetry/history?limit=${MAX_HISTORY_POINTS}`, { cache: 'no-store' }),
+      ]);
+
+      if (!mountedRef.current) return;
+
+      if (!snapRes.ok) {
+        throw new Error(`Snapshot HTTP ${snapRes.status}`);
+      }
+      const rawSnap: unknown = await snapRes.json();
+      const parsedSnap = SystemSnapshotSchema.safeParse(rawSnap);
+      if (parsedSnap.success) {
+        syncServerClock(parsedSnap.data.server_time);
+        setSnapshot(parsedSnap.data);
+        setHydrationError(null);
+      } else {
+        console.warn('[VARGuard] Invalid REST snapshot schema:', parsedSnap.error.flatten());
+      }
+
+      if (histRes.ok) {
+        const rawHist: unknown = await histRes.json();
+        const parsedHist = TelemetryHistorySchema.safeParse(rawHist);
+        if (parsedHist.success) {
+          setTelemetryHistory(parsedHist.data.slice(-MAX_HISTORY_POINTS));
+        } else {
+          console.warn('[VARGuard] Invalid telemetry history schema:', parsedHist.error.flatten());
+        }
+      }
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const msg = err instanceof Error ? err.message : 'Unable to reach panel backend';
+      setHydrationError(msg);
+      console.warn('[VARGuard] REST hydration failed:', msg);
+    } finally {
+      if (mountedRef.current) {
+        setIsHydrating(false);
+      }
+    }
+  }, [syncServerClock]);
+
+  const handleWsMessage = useCallback(
+    (rawData: string) => {
+      let jsonParsed: unknown;
+      try {
+        jsonParsed = JSON.parse(rawData);
+      } catch {
+        console.warn('[VARGuard] Ignored non-JSON WebSocket frame');
+        return;
+      }
+
+      const envResult = WsEnvelopeSchema.safeParse(jsonParsed);
+      if (!envResult.success) {
+        console.warn('[VARGuard] Ignored malformed WS envelope:', envResult.error.flatten());
+        return;
+      }
+
+      const { event, timestamp, data } = envResult.data;
+      syncServerClock(timestamp);
+
+      switch (event) {
+        case 'pong': {
+          if (pongTimerRef.current !== null) {
+            window.clearTimeout(pongTimerRef.current);
+            pongTimerRef.current = null;
+          }
+          return;
+        }
+
+        case 'snapshot': {
+          const res = SystemSnapshotSchema.safeParse(data);
+          if (!res.success) {
+            console.warn('[VARGuard] Malformed snapshot WS payload:', res.error.flatten());
+            return;
+          }
+          syncServerClock(res.data.server_time);
+          setSnapshot(res.data);
+          setHydrationError(null);
+          setIsHydrating(false);
+          return;
+        }
+
+        case 'telemetry_update': {
+          const res = TelemetryUpdateEventDataSchema.safeParse(data);
+          if (!res.success) {
+            console.warn('[VARGuard] Malformed telemetry_update payload:', res.error.flatten());
+            return;
+          }
+          const payload = res.data;
+          const nextPoint: TelemetryPoint = {
+            recorded_at: payload.recorded_at,
+            panel_id: payload.panel_id,
+            source: payload.source,
+            panel_voltage_v: payload.panel_voltage_v,
+            panel_current_a: payload.panel_current_a,
+            frequency_hz: payload.frequency_hz ?? null,
+            power_factor: payload.power_factor ?? null,
+            ambient_temp_c: payload.ambient_temp_c ?? null,
+            thd_voltage_pct: payload.thd_voltage_pct ?? null,
+          };
+
+          setTelemetryHistory((prev) => [...prev, nextPoint].slice(-MAX_HISTORY_POINTS));
+
+          setSnapshot((prev) => {
+            if (!prev) return prev;
+            const deltaByCode = new Map(payload.components.map((c) => [c.component_code, c]));
+            const nextComponents = prev.components.map((comp) => {
+              const d = deltaByCode.get(comp.code);
+              if (!d) return comp;
+              return {
+                ...comp,
+                soh_percent: d.soh_percent,
+                remaining_useful_life_hours: d.remaining_useful_life_hours,
+                remaining_useful_life_days: d.remaining_useful_life_days,
+                stress_status: d.stress_status,
+                last_voltage_v: d.voltage_v,
+                last_current_a: d.current_a,
+                last_temperature_c: d.temperature_c,
+                last_thd_pct: d.thd_voltage_pct,
+                last_acceleration_factor: d.acceleration_factor,
+                is_energized: d.is_energized,
+                updated_at: payload.recorded_at,
+              };
+            });
+
+            const nextHw = {
+              ...prev.hardware,
+              hardware_online: true,
+              status_banner: 'ONLINE',
+              last_heartbeat_at: payload.recorded_at,
+              data_age_seconds: 0,
+              time_lapse_multiplier: payload.time_lapse_multiplier ?? prev.hardware.time_lapse_multiplier,
+            };
+
+            return {
+              ...prev,
+              server_time: payload.recorded_at,
+              hardware: nextHw,
+              components: nextComponents,
+              latest_telemetry: nextPoint,
+              system_status: computeSystemStatus({
+                fireAlarm: prev.fire_alarm,
+                hardwareOnline: true,
+                access: prev.access,
+                components: nextComponents,
+                maintenance: prev.maintenance,
+              }),
+            };
+          });
+          return;
+        }
+
+        case 'access_event': {
+          const res = AccessEventDataSchema.safeParse(data);
+          if (!res.success) {
+            console.warn('[VARGuard] Malformed access_event payload:', res.error.flatten());
+            return;
+          }
+          const ev: AccessEventData = res.data;
+          setWakeEventSeq((s) => s + 1);
+
+          if (ev.event_type === 'UNAUTHORIZED_ATTEMPT') {
+            setLatestUnauthorizedAlert({
+              biometricId: ev.biometric_id || 'UNKNOWN',
+              message: ev.message,
+              timestamp,
+            });
+          } else if (ev.event_type === 'AUTHORIZED_OPEN' || ev.event_type === 'PANEL_CLOSED') {
+            setLatestUnauthorizedAlert(null);
+          }
+
+          setSnapshot((prev) => {
+            if (!prev) return prev;
+            const nextLog = {
+              id: ev.log_id ?? Date.now(),
+              timestamp,
+              event_type: ev.event_type,
+              engineer_name: ev.access_state.opened_by_name ?? prev.access.opened_by_name ?? null,
+              engineer_role: ev.access_state.opened_by_role ?? prev.access.opened_by_role ?? null,
+              engineer_photo_url:
+                ev.access_state.opened_by_photo_url ?? prev.access.opened_by_photo_url ?? null,
+              open_duration_seconds: ev.open_duration_seconds ?? null,
+              message: ev.message,
+            };
+            return {
+              ...prev,
+              access: ev.access_state,
+              recent_access_logs: [nextLog, ...prev.recent_access_logs].slice(0, 5),
+              system_status: computeSystemStatus({
+                fireAlarm: prev.fire_alarm,
+                hardwareOnline: prev.hardware.hardware_online,
+                access: ev.access_state,
+                components: prev.components,
+                maintenance: prev.maintenance,
+              }),
+            };
+          });
+          return;
+        }
+
+        case 'fire_alarm_update': {
+          const res = FireAlarmStateSchema.safeParse(data);
+          if (!res.success) {
+            console.warn('[VARGuard] Malformed fire_alarm_update payload:', res.error.flatten());
+            return;
+          }
+          const fireState = res.data;
+          setWakeEventSeq((s) => s + 1);
+          setSnapshot((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              fire_alarm: fireState,
+              system_status: computeSystemStatus({
+                fireAlarm: fireState,
+                hardwareOnline: prev.hardware.hardware_online,
+                access: prev.access,
+                components: prev.components,
+                maintenance: prev.maintenance,
+              }),
+            };
+          });
+          return;
+        }
+
+        case 'hardware_status':
+        case 'config_update': {
+          const res = HardwareStatusSchema.safeParse(data);
+          if (!res.success) {
+            console.warn(`[VARGuard] Malformed ${event} payload:`, res.error.flatten());
+            return;
+          }
+          const hw = res.data;
+          setSnapshot((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              hardware: hw,
+              config: {
+                ...prev.config,
+                doorAjarThresholdSeconds: hw.door_ajar_threshold_seconds,
+                hardwareHeartbeatTimeoutSeconds: hw.heartbeat_timeout_seconds,
+                kioskIdleTimeoutSeconds: hw.kiosk_idle_timeout_seconds,
+                timeLapseMultiplier: hw.time_lapse_multiplier,
+              },
+              system_status: computeSystemStatus({
+                fireAlarm: prev.fire_alarm,
+                hardwareOnline: hw.hardware_online,
+                access: prev.access,
+                components: prev.components,
+                maintenance: prev.maintenance,
+              }),
+            };
+          });
+          return;
+        }
+
+        case 'maintenance_update': {
+          const res = MaintenanceScheduleSchema.safeParse(data);
+          if (!res.success) {
+            console.warn('[VARGuard] Malformed maintenance_update payload:', res.error.flatten());
+            return;
+          }
+          const maint = res.data;
+          setSnapshot((prev) => {
+            if (!prev) return prev;
+            return {
+              ...prev,
+              maintenance: maint,
+              system_status: computeSystemStatus({
+                fireAlarm: prev.fire_alarm,
+                hardwareOnline: prev.hardware.hardware_online,
+                access: prev.access,
+                components: prev.components,
+                maintenance: maint,
+              }),
+            };
+          });
+          return;
+        }
+
+        case 'component_update': {
+          const res = ComponentSchema.safeParse(data);
+          if (!res.success) {
+            console.warn('[VARGuard] Malformed component_update payload:', res.error.flatten());
+            return;
+          }
+          const updated = res.data;
+          setSnapshot((prev) => {
+            if (!prev) return prev;
+            const exists = prev.components.some((c) => c.id === updated.id);
+            const nextComponents = exists
+              ? prev.components.map((c) => (c.id === updated.id ? updated : c))
+              : [...prev.components, updated].sort(
+                  (a, b) => a.stage_number - b.stage_number || a.id - b.id,
+                );
+            return {
+              ...prev,
+              components: nextComponents,
+              system_status: computeSystemStatus({
+                fireAlarm: prev.fire_alarm,
+                hardwareOnline: prev.hardware.hardware_online,
+                access: prev.access,
+                components: nextComponents,
+                maintenance: prev.maintenance,
+              }),
+            };
+          });
+          return;
+        }
+
+        case 'notification': {
+          const res = NotificationEventDataSchema.safeParse(data);
+          if (!res.success) {
+            console.warn('[VARGuard] Malformed notification payload:', res.error.flatten());
+            return;
+          }
+          const notif = res.data;
+          setLatestNotification(notif);
+          if (notif.severity === 'CRITICAL') {
+            setWakeEventSeq((s) => s + 1);
+          }
+          setSnapshot((prev) =>
+            prev
+              ? { ...prev, unread_notifications: prev.unread_notifications + (notif.is_read ? 0 : 1) }
+              : prev,
+          );
+          return;
+        }
+
+        default:
+          return;
+      }
+    },
+    [syncServerClock],
+  );
+
+  // StrictMode-safe WebSocket lifecycle + initial REST hydration
+  useEffect(() => {
+    mountedRef.current = true;
+    const myGen = ++connGenRef.current;
+
+    void hydrateFromRest();
+
+    const connect = (isReconnect: boolean) => {
+      if (!mountedRef.current || connGenRef.current !== myGen) return;
+
+      if (wsRef.current) {
+        try {
+          wsRef.current.onopen = null;
+          wsRef.current.onmessage = null;
+          wsRef.current.onclose = null;
+          wsRef.current.onerror = null;
+          wsRef.current.close();
+        } catch {
+          // ignore
+        }
+        wsRef.current = null;
+      }
+      clearSocketTimers();
+      setWsState(isReconnect ? 'reconnecting' : 'connecting');
+
+      let socket: WebSocket;
+      try {
+        socket = new WebSocket(buildWsUrl());
+      } catch {
+        scheduleReconnect();
+        return;
+      }
+      wsRef.current = socket;
+
+      socket.onopen = () => {
+        if (!mountedRef.current || connGenRef.current !== myGen) {
+          socket.close();
+          return;
+        }
+        const wasReconnect = reconnectAttemptRef.current > 0;
+        reconnectAttemptRef.current = 0;
+        setWsState('connected');
+
+        if (wasReconnect) {
+          void hydrateFromRest();
+        }
+
+        // 15s ping / 5s pong keepalive
+        clearSocketTimers();
+        pingTimerRef.current = window.setInterval(() => {
+          if (socket.readyState !== WebSocket.OPEN) return;
+          try {
+            socket.send('ping');
+            if (pongTimerRef.current !== null) {
+              window.clearTimeout(pongTimerRef.current);
+            }
+            pongTimerRef.current = window.setTimeout(() => {
+              if (socket.readyState === WebSocket.OPEN) {
+                console.warn('[VARGuard] WebSocket pong timeout (5s) — recycling connection');
+                socket.close();
+              }
+            }, PONG_TIMEOUT_MS);
+          } catch {
+            socket.close();
+          }
+        }, PING_INTERVAL_MS);
+      };
+
+      socket.onmessage = (event: MessageEvent) => {
+        if (!mountedRef.current || connGenRef.current !== myGen) return;
+        if (typeof event.data === 'string') {
+          handleWsMessage(event.data);
+        }
+      };
+
+      socket.onerror = () => {
+        // onclose always follows and manages reconnect cleanly
+      };
+
+      socket.onclose = () => {
+        clearSocketTimers();
+        if (!mountedRef.current || connGenRef.current !== myGen) return;
+        setWsState('reconnecting');
+        scheduleReconnect();
+      };
+    };
+
+    const scheduleReconnect = () => {
+      if (!mountedRef.current || connGenRef.current !== myGen) return;
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+      }
+      const attempt = reconnectAttemptRef.current++;
+      const expDelay = Math.min(MAX_RECONNECT_MS, BASE_RECONNECT_MS * Math.pow(2, attempt));
+      const jitter = expDelay * (Math.random() * 0.5 - 0.25); // ±25%
+      const delayMs = Math.max(500, Math.round(expDelay + jitter));
+
+      reconnectTimerRef.current = window.setTimeout(() => {
+        reconnectTimerRef.current = null;
+        connect(true);
+      }, delayMs);
+    };
+
+    connect(false);
+
+    return () => {
+      mountedRef.current = false;
+      connGenRef.current += 1;
+      clearSocketTimers();
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+      if (wsRef.current) {
+        try {
+          wsRef.current.onopen = null;
+          wsRef.current.onmessage = null;
+          wsRef.current.onclose = null;
+          wsRef.current.onerror = null;
+          wsRef.current.close();
+        } catch {
+          // ignore
+        }
+        wsRef.current = null;
+      }
+    };
+  }, [clearSocketTimers, handleWsMessage, hydrateFromRest]);
+
+  // Independent 1-second dual watchdog & clock tick
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setNowMs(now);
+      setLatestUnauthorizedAlert((prev) => {
+        if (!prev) return null;
+        const ts = Date.parse(prev.timestamp);
+        if (!Number.isNaN(ts) && now - ts > UNAUTHORIZED_ALERT_TTL_MS) {
+          return null;
+        }
+        return prev;
+      });
+    }, 1000);
+
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Derive independent dual-watchdog staleness & live counters
+  const derived = useMemo(() => {
+    const approxServerNowMs = nowMs + serverClockOffsetMsRef.current;
+
+    let heartbeatAgeSeconds: number | null = null;
+    if (snapshot?.hardware.last_heartbeat_at) {
+      const hbMs = Date.parse(snapshot.hardware.last_heartbeat_at);
+      if (!Number.isNaN(hbMs)) {
+        heartbeatAgeSeconds = Math.max(0, Math.floor((approxServerNowMs - hbMs) / 1000));
+      }
+    }
+
+    const timeoutSec =
+      snapshot?.hardware.heartbeat_timeout_seconds ??
+      snapshot?.config.hardwareHeartbeatTimeoutSeconds ??
+      10;
+
+    const wsDisconnected = wsState !== 'connected';
+    const backendSaysOffline = snapshot ? !snapshot.hardware.hardware_online : false;
+    const heartbeatExpired =
+      heartbeatAgeSeconds !== null ? heartbeatAgeSeconds > timeoutSec : Boolean(snapshot);
+
+    const isHardwareStale = wsDisconnected || backendSaysOffline || heartbeatExpired;
+
+    let doorOpenElapsedSeconds: number | null = null;
+    if (
+      snapshot &&
+      (snapshot.access.door_state === 'OPEN' || snapshot.access.door_state === 'DOOR_AJAR') &&
+      snapshot.access.opened_at
+    ) {
+      const openedMs = Date.parse(snapshot.access.opened_at);
+      if (!Number.isNaN(openedMs)) {
+        doorOpenElapsedSeconds = Math.max(0, Math.floor((approxServerNowMs - openedMs) / 1000));
+      }
+    }
+
+    const effectiveSystemStatus: SystemStatus = snapshot
+      ? computeSystemStatus({
+          fireAlarm: snapshot.fire_alarm,
+          hardwareOnline: !isHardwareStale,
+          access: snapshot.access,
+          components: snapshot.components,
+          maintenance: snapshot.maintenance,
+        })
+      : 'HARDWARE_OFFLINE';
+
+    return {
+      heartbeatAgeSeconds,
+      isHardwareStale,
+      doorOpenElapsedSeconds,
+      effectiveSystemStatus,
+    };
+  }, [nowMs, snapshot, wsState]);
+
+  return {
+    snapshot,
+    telemetryHistory,
+    wsState,
+    isHydrating,
+    hydrationError,
+    nowMs,
+    isHardwareStale: derived.isHardwareStale,
+    heartbeatAgeSeconds: derived.heartbeatAgeSeconds,
+    doorOpenElapsedSeconds: derived.doorOpenElapsedSeconds,
+    effectiveSystemStatus: derived.effectiveSystemStatus,
+    latestUnauthorizedAlert,
+    latestNotification,
+    wakeEventSeq,
+    refreshNow: hydrateFromRest,
+  };
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\hooks\useSirenAudio.ts ==========
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+interface SirenAudioControls {
+  isMuted: boolean;
+  autoplayBlocked: boolean;
+  isPlaying: boolean;
+  toggleMute: () => void;
+  unlockAudio: () => Promise<void>;
+}
+
+/**
+ * Synthesizes an industrial dual-tone emergency siren using the Web Audio API.
+ * Zero external MP3 dependencies; cleanly handles browser autoplay policies & StrictMode unmounts.
+ */
+export function useSirenAudio(shouldPlay: boolean): SirenAudioControls {
+  const [isMuted, setIsMuted] = useState<boolean>(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState<boolean>(false);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+
+  const ctxRef = useRef<AudioContext | null>(null);
+  const oscRef = useRef<OscillatorNode | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const sweepTimerRef = useRef<number | null>(null);
+  const highToneRef = useRef<boolean>(false);
+
+  const stopSiren = useCallback(() => {
+    if (sweepTimerRef.current !== null) {
+      window.clearInterval(sweepTimerRef.current);
+      sweepTimerRef.current = null;
+    }
+    if (oscRef.current) {
+      try {
+        oscRef.current.stop();
+        oscRef.current.disconnect();
+      } catch {
+        // ignore if already stopped
+      }
+      oscRef.current = null;
+    }
+    if (gainRef.current) {
+      try {
+        gainRef.current.disconnect();
+      } catch {
+        // ignore
+      }
+      gainRef.current = null;
+    }
+    setIsPlaying(false);
+  }, []);
+
+  const startSiren = useCallback(async () => {
+    stopSiren();
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    try {
+      if (!ctxRef.current || ctxRef.current.state === 'closed') {
+        ctxRef.current = new AudioCtx();
+      }
+      const ctx = ctxRef.current;
+      if (ctx.state === 'suspended') {
+        await ctx.resume();
+      }
+      if (ctx.state !== 'running') {
+        setAutoplayBlocked(true);
+        setIsPlaying(false);
+        return;
+      }
+
+      setAutoplayBlocked(false);
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(760, ctx.currentTime);
+
+      // Gentle low-pass filter so the industrial dual-tone is penetrating yet non-distorted
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1900, ctx.currentTime);
+
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+
+      oscRef.current = osc;
+      gainRef.current = gain;
+      highToneRef.current = false;
+      setIsPlaying(true);
+
+      // Industrial European two-tone alarm sweep (760 Hz <-> 1020 Hz every 480ms)
+      sweepTimerRef.current = window.setInterval(() => {
+        if (!ctxRef.current || !oscRef.current) return;
+        highToneRef.current = !highToneRef.current;
+        const targetHz = highToneRef.current ? 1020 : 760;
+        try {
+          oscRef.current.frequency.setTargetAtTime(targetHz, ctxRef.current.currentTime, 0.045);
+        } catch {
+          // ignore
+        }
+      }, 480);
+    } catch {
+      setAutoplayBlocked(true);
+      setIsPlaying(false);
+    }
+  }, [stopSiren]);
+
+  const unlockAudio = useCallback(async () => {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      if (!ctxRef.current || ctxRef.current.state === 'closed') {
+        ctxRef.current = new AudioCtx();
+      }
+      if (ctxRef.current.state === 'suspended') {
+        await ctxRef.current.resume();
+      }
+      if (ctxRef.current.state === 'running') {
+        setAutoplayBlocked(false);
+        if (shouldPlay && !isMuted) {
+          await startSiren();
+        }
+      }
+    } catch {
+      setAutoplayBlocked(true);
+    }
+  }, [isMuted, shouldPlay, startSiren]);
+
+  const toggleMute = useCallback(() => {
+    setIsMuted((prev) => !prev);
+  }, []);
+
+  useEffect(() => {
+    if (shouldPlay && !isMuted) {
+      void startSiren();
+    } else {
+      stopSiren();
+      if (!shouldPlay) {
+        setAutoplayBlocked(false);
+      }
+    }
+    return () => {
+      stopSiren();
+    };
+  }, [shouldPlay, isMuted, startSiren, stopSiren]);
+
+  // Clean up AudioContext completely on unmount
+  useEffect(() => {
+    return () => {
+      stopSiren();
+      if (ctxRef.current && ctxRef.current.state !== 'closed') {
+        void ctxRef.current.close().catch(() => {});
+      }
+      ctxRef.current = null;
+    };
+  }, [stopSiren]);
+
+  return {
+    isMuted,
+    autoplayBlocked,
+    isPlaying,
+    toggleMute,
+    unlockAudio,
+  };
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\i18n\translations.ts ==========
+export type Language = 'en' | 'ar';
+
+export interface Translations {
+  brand: {
+    name: string;
+    subtitle: string;
+    shortSubtitle: string;
+    tagline: string;
+  };
+  onboarding: {
+    skip: string;
+    connecting: string;
+    syncingTelemetry: string;
+    verifyingSafety: string;
+    ready: string;
+    offlineStandby: string;
+    version: string;
+  };
+  topbar: {
+    live: string;
+    reconnecting: string;
+    disconnected: string;
+    hwOnline: string;
+    hwOffline: string;
+    dayMode: string;
+    nightMode: string;
+    switchToDay: string;
+    switchToNight: string;
+    audioArmed: string;
+    audioMuted: string;
+    replayIntro: string;
+    coverMode: string;
+    timeLapse: string;
+  };
+  systemStatus: {
+    NOMINAL: string;
+    MAINTENANCE_ATTENTION: string;
+    CRITICAL_HEALTH: string;
+    SECURITY_WARNING: string;
+    HARDWARE_OFFLINE: string;
+    FIRE_EMERGENCY: string;
+  };
+  watchdog: {
+    title: string;
+    wsDisconnected: string;
+    lastUpdateAgo: string;
+    noHeartbeatYet: string;
+    staleWarning: string;
+  };
+  health: {
+    sectionTitle: string;
+    sectionSubtitle: string;
+    capacitor: string;
+    detunedReactor: string;
+    detunedReactor7: string;
+    sohLabel: string;
+    rulLabel: string;
+    daysUnit: string;
+    hoursUnit: string;
+    yearsUnit: string;
+    energized: string;
+    standby: string;
+    stage: string;
+    accelFactor: string;
+    stress: {
+      NOMINAL: string;
+      ELEVATED: string;
+      STRESSED: string;
+      CRITICAL: string;
+    };
+  };
+  telemetry: {
+    sectionTitle: string;
+    liveWaveform: string;
+    voltage: string;
+    current: string;
+    powerFactor: string;
+    frequency: string;
+    ambientTemp: string;
+    thdVoltage: string;
+    voltageAxis: string;
+    currentAxis: string;
+    noSamples: string;
+    samplesCount: string;
+    nominalRef: string;
+  };
+  access: {
+    sectionTitle: string;
+    doorClosed: string;
+    doorOpen: string;
+    doorAjar: string;
+    unauthorizedAlert: string;
+    unauthorizedSub: string;
+    currentlyInside: string;
+    lastAuthorized: string;
+    openDuration: string;
+    openedAt: string;
+    lastEvent: string;
+    biometricId: string;
+    noRecentEvents: string;
+    cabinetSecured: string;
+    latchRequired: string;
+    recentActivity: string;
+  };
+  maintenance: {
+    sectionTitle: string;
+    statusOk: string;
+    statusDueSoon: string;
+    statusOverdue: string;
+    daysRemaining: string;
+    daysOverdue: string;
+    operatingHours: string;
+    nextServiceDate: string;
+    lastServiceDate: string;
+    cycleProgress: string;
+  };
+  cover: {
+    tapToWake: string;
+    panelLabel: string;
+    locationLabel: string;
+    standbyReady: string;
+    enterHmi: string;
+  };
+  fire: {
+    criticalBanner: string;
+    emergencyHeading: string;
+    acknowledgedHeading: string;
+    evacuateInstruction: string;
+    acknowledgedInstruction: string;
+    zone: string;
+    smokeLevel: string;
+    triggeredAt: string;
+    acknowledgedBy: string;
+    acknowledgedAt: string;
+    sensorStatus: string;
+    sensorHigh: string;
+    sensorSafe: string;
+    awaitingMobileAck: string;
+    awaitingMobileReset: string;
+    muteSiren: string;
+    unmuteSiren: string;
+    sirenMuted: string;
+    sirenActive: string;
+    autoplayBlocked: string;
+    enableSirenNow: string;
+    readOnlyKioskNote: string;
+  };
+  nav: {
+    kiosk: string;
+    mobile: string;
+    simulator: string;
+  };
+  placeholder: {
+    mobileTitle: string;
+    mobileBadge: string;
+    mobileDesc: string;
+    mobileFeatures: string[];
+    simTitle: string;
+    simBadge: string;
+    simDesc: string;
+    simFeatures: string[];
+    backToKiosk: string;
+  };
+  errorBoundary: {
+    title: string;
+    subtitle: string;
+    reloadButton: string;
+    detailsLabel: string;
+  };
+}
+
+export const translations: Record<Language, Translations> = {
+  en: {
+    brand: {
+      name: 'VARGuard',
+      subtitle: 'Smart Capacitor Bank Monitoring & Protection System',
+      shortSubtitle: 'Power Factor Correction • Smart Panel',
+      tagline: 'LV Switchgear Telemetry & Protection HMI',
+    },
+    onboarding: {
+      skip: 'Skip',
+      connecting: 'Connecting to Panel Telemetry...',
+      syncingTelemetry: 'Synchronizing Capacitor Bank & Reactor Health...',
+      verifyingSafety: 'Verifying Fire Safety & Biometric Interlocks...',
+      ready: 'All Subsystems Synchronized',
+      offlineStandby: 'HMI Ready — Awaiting Hardware Heartbeat',
+      version: 'HMI v2.0 • IEC 60831',
+    },
+    topbar: {
+      live: 'LIVE',
+      reconnecting: 'RECONNECTING',
+      disconnected: 'OFFLINE',
+      hwOnline: 'RPi Edge Online',
+      hwOffline: 'Hardware Stale',
+      dayMode: 'Day',
+      nightMode: 'Night',
+      switchToDay: 'Switch to Day Mode',
+      switchToNight: 'Switch to Night Mode',
+      audioArmed: 'Siren Armed',
+      audioMuted: 'Siren Muted',
+      replayIntro: 'Replay Intro',
+      coverMode: 'Cover',
+      timeLapse: 'Sim',
+    },
+    systemStatus: {
+      NOMINAL: 'System Nominal',
+      MAINTENANCE_ATTENTION: 'Maintenance Attention',
+      CRITICAL_HEALTH: 'Critical Component Health',
+      SECURITY_WARNING: 'Cabinet Security Warning',
+      HARDWARE_OFFLINE: 'Hardware Offline / Stale',
+      FIRE_EMERGENCY: 'Critical Fire Emergency',
+    },
+    watchdog: {
+      title: 'HARDWARE OFFLINE / STALE DATA',
+      wsDisconnected: 'Live WebSocket connection lost — attempting automatic reconnection.',
+      lastUpdateAgo: 'Last heartbeat',
+      noHeartbeatYet: 'No hardware heartbeat received yet.',
+      staleWarning: 'Live telemetry gauges may be outdated. Verify RPi Edge controller link.',
+    },
+    health: {
+      sectionTitle: 'Capacitor Bank & Detuned Reactor Health',
+      sectionSubtitle: 'Real-time State of Health (SoH) & IEC 60831 thermal-voltage life model',
+      capacitor: 'Power Capacitor',
+      detunedReactor: 'Detuned Filter Reactor',
+      detunedReactor7: '7% Detuned Filter Reactor',
+      sohLabel: 'State of Health',
+      rulLabel: 'Est. Remaining Life',
+      daysUnit: 'days',
+      hoursUnit: 'hrs',
+      yearsUnit: 'yrs',
+      energized: 'ENERGIZED',
+      standby: 'STANDBY',
+      stage: 'Stage',
+      accelFactor: 'Aging',
+      stress: {
+        NOMINAL: 'Nominal',
+        ELEVATED: 'Elevated',
+        STRESSED: 'Stressed',
+        CRITICAL: 'Critical',
+      },
+    },
+    telemetry: {
+      sectionTitle: 'Live Electrical Telemetry',
+      liveWaveform: 'Voltage & Current Trend',
+      voltage: 'Line Voltage',
+      current: 'Total Current',
+      powerFactor: 'Power Factor (cos φ)',
+      frequency: 'Grid Frequency',
+      ambientTemp: 'Cabinet Temp',
+      thdVoltage: 'Harmonic THD-V',
+      voltageAxis: 'Voltage (V)',
+      currentAxis: 'Current (A)',
+      noSamples: 'Awaiting live telemetry samples...',
+      samplesCount: 'samples',
+      nominalRef: '400 V / 50 Hz Nominal',
+    },
+    access: {
+      sectionTitle: 'Access Control & Security',
+      doorClosed: 'DOOR CLOSED',
+      doorOpen: 'DOOR OPEN',
+      doorAjar: 'DOOR AJAR',
+      unauthorizedAlert: 'UNAUTHORIZED ACCESS ATTEMPT',
+      unauthorizedSub: 'Unrecognized biometric credential rejected at cabinet lock',
+      currentlyInside: 'Authorized Engineer Active',
+      lastAuthorized: 'Last Authorized Entry',
+      openDuration: 'Open Duration',
+      openedAt: 'Opened At',
+      lastEvent: 'Last Event',
+      biometricId: 'Credential',
+      noRecentEvents: 'No recent cabinet access events recorded.',
+      cabinetSecured: 'Cabinet door latched & magnetically secured',
+      latchRequired: 'Cabinet left open past threshold — close and latch door immediately',
+      recentActivity: 'Recent Log',
+    },
+    maintenance: {
+      sectionTitle: 'Preventive Maintenance',
+      statusOk: 'ON SCHEDULE',
+      statusDueSoon: 'DUE SOON',
+      statusOverdue: 'OVERDUE',
+      daysRemaining: 'Days Remaining',
+      daysOverdue: 'Days Overdue',
+      operatingHours: 'Operating Hours',
+      nextServiceDate: 'Next Scheduled Service',
+      lastServiceDate: 'Last Completed',
+      cycleProgress: 'Service Cycle',
+    },
+    cover: {
+      tapToWake: 'Touch screen or press any key to enter Live HMI',
+      panelLabel: 'Panel ID',
+      locationLabel: 'Location',
+      standbyReady: 'Monitoring Active in Background',
+      enterHmi: 'Open Dashboard',
+    },
+    fire: {
+      criticalBanner: 'CRITICAL FIRE ALARM — IMMEDIATE INTERVENTION REQUIRED',
+      emergencyHeading: 'FIRE DETECTED IN CAPACITOR PANEL',
+      acknowledgedHeading: 'FIRE EMERGENCY ACKNOWLEDGED — LATCHED',
+      evacuateInstruction:
+        'De-energize upstream feeder immediately, follow electrical fire safety protocol, and acknowledge via VARGuard Mobile PWA.',
+      acknowledgedInstruction:
+        'Alarm siren silenced by authorized engineer. Latch remains active until physical sensor clears and safe reset is signed.',
+      zone: 'Affected Zone',
+      smokeLevel: 'Smoke Density',
+      triggeredAt: 'Triggered At',
+      acknowledgedBy: 'Acknowledged By',
+      acknowledgedAt: 'Acknowledged At',
+      sensorStatus: 'Physical Sensor Pin',
+      sensorHigh: 'SENSOR STILL HIGH (FAULT ACTIVE)',
+      sensorSafe: 'SENSOR SAFE — AWAITING MOBILE RESET',
+      awaitingMobileAck: 'Kiosk is Read-Only • Acknowledge on Engineer Mobile PWA',
+      awaitingMobileReset: 'Kiosk is Read-Only • Complete Safe Reset on Engineer Mobile PWA',
+      muteSiren: 'Mute Local Siren',
+      unmuteSiren: 'Unmute Siren',
+      sirenMuted: 'Local Audio Muted',
+      sirenActive: 'Audible Siren Active',
+      autoplayBlocked: 'Browser blocked automatic emergency siren audio.',
+      enableSirenNow: 'Tap to Enable Emergency Siren',
+      readOnlyKioskNote: 'Safety Interlock: Alarm cannot be dismissed from kiosk panel.',
+    },
+    nav: {
+      kiosk: 'Kiosk HMI',
+      mobile: 'Engineer PWA',
+      simulator: 'Lab Simulator',
+    },
+    placeholder: {
+      mobileTitle: 'Engineer Mobile PWA',
+      mobileBadge: 'Scheduled for Milestone 3',
+      mobileDesc:
+        'Dedicated mobile-first operations console for authorized electrical engineers — biometric profile management, datasheet editing, signed component replacements, preventive maintenance sign-off, and two-step Fire Alarm Acknowledge / Reset with Web Push notifications.',
+      mobileFeatures: [
+        'Push Notifications & Live Incident Feed',
+        'Two-Step Signed Fire Alarm Acknowledge & Reset',
+        'Capacitor & Reactor Datasheet Editor + Replacement Sign-Off',
+        'Biometric Engineer Enrollment & Profile Photos',
+      ],
+      simTitle: 'Hardware & Stress Simulator',
+      simBadge: 'Scheduled for Milestone 4',
+      simDesc:
+        'Interactive virtual Raspberry Pi Edge lab bench for live graduation defense demonstrations — inject overvoltage, harmonic distortion, accelerated time-lapse aging, biometric door events, and fire sensor faults in real time.',
+      simFeatures: [
+        'Time-Lapse Health Aging Multiplier (1× to 100,000×)',
+        'Live Voltage / Current / THD-V / Thermal Stress Injection',
+        'Authorized, Unauthorized & Door-Ajar Access Scenarios',
+        'Physical Fire Sensor Pin HIGH / SAFE Fault Latch Testing',
+      ],
+      backToKiosk: 'Return to Kiosk HMI',
+    },
+    errorBoundary: {
+      title: 'HMI Display Recovery Required',
+      subtitle: 'An unexpected rendering fault occurred. Panel safety monitoring continues on the server.',
+      reloadButton: 'Reload Industrial HMI',
+      detailsLabel: 'Diagnostic Trace',
+    },
+  },
+  ar: {
+    brand: {
+      name: 'VARGuard',
+      subtitle: 'نظام المراقبة والحماية الذكي للوحات المكثفات',
+      shortSubtitle: 'تحسين معامل القدرة • اللوحة الذكية',
+      tagline: 'واجهة المراقبة والحماية الصناعية للوحات الجهد المنخفض',
+    },
+    onboarding: {
+      skip: 'تخطي',
+      connecting: 'جاري الاتصال بلوحة التحكم...',
+      syncingTelemetry: 'جاري مزامنة حالة صحة المكثفات والمفاعل...',
+      verifyingSafety: 'جاري التحقق من منظومة الحماية من الحريق والدخول...',
+      ready: 'تمت مزامنة جميع الأنظمة الفرعية',
+      offlineStandby: 'الواجهة جاهزة — بانتظار نبض وحدة التحكم',
+      version: 'واجهة صناعية v2.0 • IEC 60831',
+    },
+    topbar: {
+      live: 'متصل مباشر',
+      reconnecting: 'إعادة الاتصال',
+      disconnected: 'غير متصل',
+      hwOnline: 'وحدة التحكم متصلة',
+      hwOffline: 'انقطاع البيانات',
+      dayMode: 'نهاري',
+      nightMode: 'ليلي',
+      switchToDay: 'التبديل للوضع النهاري',
+      switchToNight: 'التبديل للوضع الليلي',
+      audioArmed: 'الصوت مفعل',
+      audioMuted: 'الصوت مكتوم',
+      replayIntro: 'إعادة العرض',
+      coverMode: 'شاشة التوقف',
+      timeLapse: 'محاكاة',
+    },
+    systemStatus: {
+      NOMINAL: 'النظام يعمل بصورة طبيعية',
+      MAINTENANCE_ATTENTION: 'مطلوب متابعة صيانة',
+      CRITICAL_HEALTH: 'تحذير حرج لصحة المكونات',
+      SECURITY_WARNING: 'تنبيه أمني لباب اللوحة',
+      HARDWARE_OFFLINE: 'الاتصال مفقود / بيانات قديمة',
+      FIRE_EMERGENCY: 'إنذار حريق طارئ',
+    },
+    watchdog: {
+      title: 'الاتصال مفقود / بيانات قديمة',
+      wsDisconnected: 'انقطع الاتصال المباشر بالخادم — جاري إعادة الاتصال تلقائياً.',
+      lastUpdateAgo: 'آخر نبض منذ',
+      noHeartbeatYet: 'لم يتم استلام نبض من وحدة التحكم بعد.',
+      staleWarning: 'قد تكون القراءات المعروضة قديمة. يرجى فحص اتصال وحدة التحكم الطرفية.',
+    },
+    health: {
+      sectionTitle: 'حالة صحة المكثفات والمفاعل المحدد للتوافقيات',
+      sectionSubtitle: 'مؤشر الحالة الصحية المباشر (SoH) ونموذج الإجهاد الحراري والجهدي IEC 60831',
+      capacitor: 'مكثف قدرة كهربائية',
+      detunedReactor: 'المفاعل المحدد للتوافقيات',
+      detunedReactor7: 'المفاعل المحدد للتوافقيات 7%',
+      sohLabel: 'نسبة الصحة',
+      rulLabel: 'العمر الافتراضي المتبقي',
+      daysUnit: 'يوم',
+      hoursUnit: 'ساعة',
+      yearsUnit: 'سنة',
+      energized: 'في الخدمة',
+      standby: 'استعداد',
+      stage: 'مرحلة',
+      accelFactor: 'معدل التآكل',
+      stress: {
+        NOMINAL: 'طبيعي',
+        ELEVATED: 'مرتفع نسبياً',
+        STRESSED: 'تحت إجهاد',
+        CRITICAL: 'حرج',
+      },
+    },
+    telemetry: {
+      sectionTitle: 'القياسات الكهربائية المباشرة',
+      liveWaveform: 'منحنى الجهد الكهربائي والتيار',
+      voltage: 'الجهد الكهربائي',
+      current: 'التيار',
+      powerFactor: 'معامل القدرة (cos φ)',
+      frequency: 'تردد الشبكة',
+      ambientTemp: 'حرارة اللوحة',
+      thdVoltage: 'التشوه التوافقي THD-V',
+      voltageAxis: 'الجهد (V)',
+      currentAxis: 'التيار (A)',
+      noSamples: 'بانتظار قراءات القياس المباشر...',
+      samplesCount: 'قراءة',
+      nominalRef: 'المرجع الاسمي 400V / 50Hz',
+    },
+    access: {
+      sectionTitle: 'التحكم في الدخول والأمان',
+      doorClosed: 'الباب مغلق ومؤمّن',
+      doorOpen: 'الباب مفتوح',
+      doorAjar: 'تحذير: الباب متروك مفتوحاً',
+      unauthorizedAlert: 'محاولة دخول غير مصرح بها',
+      unauthorizedSub: 'تم رفض بصمة غير مسجلة عند قفل باب اللوحة',
+      currentlyInside: 'المهندس المتواجد حالياً',
+      lastAuthorized: 'آخر دخول مصرح به',
+      openDuration: 'مدة الفتح',
+      openedAt: 'وقت الفتح',
+      lastEvent: 'آخر حدث',
+      biometricId: 'المعرّف الحيوي',
+      noRecentEvents: 'لا توجد أحداث دخول مسجلة مؤخراً.',
+      cabinetSecured: 'باب اللوحة مغلق ومؤمّن عبر الحساس المغناطيسي',
+      latchRequired: 'تجاوز الباب مدة الفتح المسموحة — يرجى الإغلاق والتأمين فوراً',
+      recentActivity: 'آخر السجلات',
+    },
+    maintenance: {
+      sectionTitle: 'الصيانة الدورية',
+      statusOk: 'ضمن الجدول',
+      statusDueSoon: 'موعد قريب',
+      statusOverdue: 'صيانة متأخرة',
+      daysRemaining: 'الأيام المتبقية',
+      daysOverdue: 'أيام التأخير',
+      operatingHours: 'ساعات التشغيل',
+      nextServiceDate: 'موعد الصيانة القادمة',
+      lastServiceDate: 'آخر صيانة منفذة',
+      cycleProgress: 'تقدم دورة التشغيل',
+    },
+    cover: {
+      tapToWake: 'المس الشاشة أو اضغط أي مفتاح للدخول إلى لوحة المراقبة',
+      panelLabel: 'رقم اللوحة',
+      locationLabel: 'الموقع',
+      standbyReady: 'المراقبة والحماية نشطة في الخلفية',
+      enterHmi: 'فتح لوحة المراقبة',
+    },
+    fire: {
+      criticalBanner: 'إنذار حريق طارئ — مطلوب تدخل فوري',
+      emergencyHeading: 'تم رصد حريق داخل لوحة المكثفات',
+      acknowledgedHeading: 'تم استلام إنذار الحريق — الإنذار مقفل أمنياً',
+      evacuateInstruction:
+        'افصل التغذية الرئيسية فوراً، واتبع إجراءات السلامة للحرائق الكهربائية، ثم أكد استلام الإنذار عبر تطبيق المهندسين.',
+      acknowledgedInstruction:
+        'تم إسكات الصفارة بواسطة المهندس المسؤول. يبقى الإنذار مقفلاً حتى يزول الخطر من الحساس ويتم تنفيذ إعادة الضبط الآمن.',
+      zone: 'المنطقة المتضررة',
+      smokeLevel: 'كثافة الدخان',
+      triggeredAt: 'وقت الانطلاق',
+      acknowledgedBy: 'تم التأكيد بواسطة',
+      acknowledgedAt: 'وقت التأكيد',
+      sensorStatus: 'حالة حساس الحريق الفعلي',
+      sensorHigh: 'الحساس لا يزال في حالة خطر (HIGH)',
+      sensorSafe: 'الحساس آمن — بانتظار إعادة الضبط من تطبيق المهندس',
+      awaitingMobileAck: 'شاشة اللوحة للعرض فقط • يرجى التأكيد من تطبيق المهندسين',
+      awaitingMobileReset: 'شاشة اللوحة للعرض فقط • يرجى إتمام إعادة الضبط من تطبيق المهندسين',
+      muteSiren: 'كتم الصفارة محلياً',
+      unmuteSiren: 'تفعيل صوت الصفارة',
+      sirenMuted: 'الصفارة مكتومة محلياً',
+      sirenActive: 'صفارة الإنذار نشطة',
+      autoplayBlocked: 'قام المتصفح بحظر التشغيل التلقائي لصوت الإنذار.',
+      enableSirenNow: 'اضغط لتفعيل صفارة الإنذار فوراً',
+      readOnlyKioskNote: 'قفل أمان صناعي: لا يمكن إغلاق إنذار الحريق من شاشة اللوحة.',
+    },
+    nav: {
+      kiosk: 'شاشة اللوحة',
+      mobile: 'تطبيق المهندسين',
+      simulator: 'محاكي المختبر',
+    },
+    placeholder: {
+      mobileTitle: 'تطبيق المهندسين (PWA)',
+      mobileBadge: 'مجدول للمرحلة الثالثة (Milestone 3)',
+      mobileDesc:
+        'تطبيق متكامل للمهندسين المعتمدين — إدارة البصمات وملفات المهندسين، تعديل بيانات المواصفات القياسية للمكثفات والمفاعل، توثيق استبدال المكونات والصيانة الدورية، وتأكيد أو إعادة ضبط إنذار الحريق بخطوتين مع إشعارات فورية.',
+      mobileFeatures: [
+        'إشعارات فورية وسجل حوادث مباشر',
+        'تأكيد وإعادة ضبط إنذار الحريق بخطوتين موثقتين',
+        'تحرير بيانات المواصفات (Datasheet) وتوثيق الاستبدال',
+        'إدارة المهندسين والصور الشخصية وسجل الدخول',
+      ],
+      simTitle: 'محاكي العتاد والإجهاد الكهربائي',
+      simBadge: 'مجدول للمرحلة الرابعة (Milestone 4)',
+      simDesc:
+        'منصة محاكاة تفاعلية تحاكي وحدة Raspberry Pi للعروض الحية أمام لجنة المناقشة — حقن ارتفاع الجهد والتوافقيات وتسريع التقادم الزمني وأحداث الدخول الحيوي واختبار قفل إنذار الحريق.',
+      simFeatures: [
+        'مضاعف تسريع العمر الافتراضي (من 1× حتى 100,000×)',
+        'حقن مباشر للجهد والتيار والتشوه التوافقي والحرارة',
+        'سيناريوهات الدخول المصرح وغير المصرح وترك الباب مفتوحاً',
+        'اختبار إشارة حساس الحريق (HIGH / SAFE) وتأكيد القفل',
+      ],
+      backToKiosk: 'العودة إلى شاشة اللوحة',
+    },
+    errorBoundary: {
+      title: 'مطلوب استعادة شاشة المراقبة',
+      subtitle: 'حدث خطأ غير متوقع في عرض الواجهة. تظل منظومة المراقبة والحماية نشطة على الخادم.',
+      reloadButton: 'إعادة تحميل الواجهة الصناعية',
+      detailsLabel: 'التفاصيل التقنية',
+    },
+  },
+};
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\index.css ==========
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root,
+[data-theme="light"] {
+  --vg-canvas: #F4F7FB;
+  --vg-surface: #FFFFFF;
+  --vg-surface-elevated: #FFFFFF;
+  --vg-surface-subtle: #F8FAFC;
+  --vg-surface-hover: #F1F5F9;
+  --vg-border: #E2E8F0;
+  --vg-border-strong: #CBD5E1;
+  --vg-text: #08183A;
+  --vg-text-secondary: #334155;
+  --vg-text-muted: #475569;
+  --vg-text-subtle: #64748B;
+  --vg-logo-ink: #08183A;
+  --vg-logo-ink-hi: #163366;
+  --vg-logo-ink-lo: #040D21;
+  --vg-grid-dot: rgba(8, 24, 58, 0.08);
+  --vg-card-shadow: 0 1px 2px rgba(8, 24, 58, 0.04), 0 6px 20px -10px rgba(8, 24, 58, 0.08);
+  --vg-chart-grid: rgba(148, 163, 184, 0.25);
+  --vg-chart-axis: #64748B;
+
+  /* Brand & Semantic */
+  --vg-blue: #005EFF;
+  --vg-cyan: #00DCFF;
+  --vg-telemetry: #00B8E6;
+  --vg-emerald: #10B981;
+  --vg-amber: #F59E0B;
+  --vg-crimson: #EF4444;
+}
+
+[data-theme="dark"] {
+  --vg-canvas: #060B18;
+  --vg-surface: #0E1629;
+  --vg-surface-elevated: #121D34;
+  --vg-surface-subtle: #0A1121;
+  --vg-surface-hover: #172440;
+  --vg-border: #1E293B;
+  --vg-border-strong: #334155;
+  --vg-text: #F1F5F9;
+  --vg-text-secondary: #CBD5E1;
+  --vg-text-muted: #94A3B8;
+  --vg-text-subtle: #64748B;
+  --vg-logo-ink: #F1F5F9;
+  --vg-logo-ink-hi: #FFFFFF;
+  --vg-logo-ink-lo: #CBD5E1;
+  --vg-grid-dot: rgba(148, 163, 184, 0.11);
+  --vg-card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 28px -14px rgba(0, 0, 0, 0.6);
+  --vg-chart-grid: rgba(51, 65, 85, 0.45);
+  --vg-chart-axis: #94A3B8;
+}
+
+@layer base {
+  html {
+    background-color: var(--vg-canvas);
+    color: var(--vg-text);
+    font-family: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  html[lang="ar"] {
+    font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--vg-canvas);
+    color: var(--vg-text);
+    transition: background-color 220ms ease, color 220ms ease;
+    overflow-x: hidden;
+  }
+}
+
+/* Numeric & telemetry discipline: always LTR with strict tabular-nums */
+.vg-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.vg-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+/* Engineered precision surface & dot-grid */
+.vg-card {
+  background-color: var(--vg-surface);
+  border: 1px solid var(--vg-border);
+  box-shadow: var(--vg-card-shadow);
+  transition: background-color 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.vg-dot-grid {
+  background-image: radial-gradient(var(--vg-grid-dot) 1.1px, transparent 1.1px);
+  background-size: 24px 24px;
+}
+
+/* Subtle industrial animations */
+@keyframes vg-pulse-ring {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(1.06);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.06);
+    opacity: 0;
+  }
+}
+
+@keyframes vg-fire-strobe {
+  0%, 100% {
+    box-shadow: inset 0 0 80px rgba(239, 68, 68, 0.45);
+  }
+  50% {
+    box-shadow: inset 0 0 140px rgba(239, 68, 68, 0.85);
+  }
+}
+
+.vg-pulse-ring {
+  animation: vg-pulse-ring 2.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.vg-fire-strobe {
+  animation: vg-fire-strobe 1.1s ease-in-out infinite;
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--vg-border-strong);
+  border-radius: 999px;
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\main.tsx ==========
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+
+// Self-hosted Bilingual Typography (English + Arabic + Tabular Monospace)
+import '@fontsource/plus-jakarta-sans/400.css';
+import '@fontsource/plus-jakarta-sans/500.css';
+import '@fontsource/plus-jakarta-sans/600.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/plus-jakarta-sans/800.css';
+import '@fontsource/plus-jakarta-sans/800-italic.css';
+
+import '@fontsource/ibm-plex-sans-arabic/400.css';
+import '@fontsource/ibm-plex-sans-arabic/500.css';
+import '@fontsource/ibm-plex-sans-arabic/600.css';
+import '@fontsource/ibm-plex-sans-arabic/700.css';
+
+import '@fontsource/jetbrains-mono/500.css';
+import '@fontsource/jetbrains-mono/600.css';
+import '@fontsource/jetbrains-mono/700.css';
+
+import './index.css';
+import { App } from './App';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\pages\KioskPage.tsx ==========
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import { Layers, Loader2 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { useLivePanel } from '../hooks/useLivePanel';
+import { useSirenAudio } from '../hooks/useSirenAudio';
+import { OnboardingSplash } from '../components/OnboardingSplash';
+import { ModeSwitcherPill } from '../components/ModeSwitcherPill';
+import { KioskTopBar } from '../components/kiosk/KioskTopBar';
+import { WatchdogBanner } from '../components/kiosk/WatchdogBanner';
+import { BatteryHealthGauge } from '../components/kiosk/BatteryHealthGauge';
+import { TelemetryPanel } from '../components/kiosk/TelemetryPanel';
+import { AccessControlCard } from '../components/kiosk/AccessControlCard';
+import { MaintenanceCard } from '../components/kiosk/MaintenanceCard';
+import { CoverScreensaver } from '../components/kiosk/CoverScreensaver';
+import { FireAlarmOverlay } from '../components/kiosk/FireAlarmOverlay';
+
+const ONBOARDING_SESSION_KEY = 'varguard.onboardingSeen';
+
+function shouldShowInitialOnboarding(): boolean {
+  try {
+    return sessionStorage.getItem(ONBOARDING_SESSION_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+export function KioskPage() {
+  const { t } = useLanguage();
+  const {
+    snapshot,
+    telemetryHistory,
+    wsState,
+    isHydrating,
+    nowMs,
+    isHardwareStale,
+    heartbeatAgeSeconds,
+    doorOpenElapsedSeconds,
+    effectiveSystemStatus,
+    latestUnauthorizedAlert,
+    wakeEventSeq,
+  } = useLivePanel();
+
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(shouldShowInitialOnboarding);
+  const [onboardingRunId, setOnboardingRunId] = useState<number>(1);
+  const [isCoverMode, setIsCoverMode] = useState<boolean>(false);
+
+  const isFireEmergency =
+    snapshot?.fire_alarm.state === 'ACTIVE' || snapshot?.fire_alarm.state === 'ACKNOWLEDGED';
+  const requiresSiren = snapshot?.fire_alarm.state === 'ACTIVE';
+
+  const siren = useSirenAudio(Boolean(requiresSiren));
+
+  const idleTimerRef = useRef<number | null>(null);
+  const lastWakeSeqRef = useRef<number>(wakeEventSeq);
+
+  const completeOnboarding = useCallback(() => {
+    try {
+      sessionStorage.setItem(ONBOARDING_SESSION_KEY, '1');
+    } catch {
+      // ignore storage errors
+    }
+    setShowOnboarding(false);
+  }, []);
+
+  const handleReplayIntro = useCallback(() => {
+    if (isFireEmergency) return;
+    setIsCoverMode(false);
+    setOnboardingRunId((id) => id + 1);
+    setShowOnboarding(true);
+  }, [isFireEmergency]);
+
+  // Safety Override Rule: Immediately bypass Onboarding & Cover Mode on ANY active/acknowledged fire emergency
+  useEffect(() => {
+    if (isFireEmergency) {
+      setShowOnboarding(false);
+      setIsCoverMode(false);
+    }
+  }, [isFireEmergency]);
+
+  // Instant Cover Mode wake on incoming access_event, fire_alarm_update, or critical notification
+  useEffect(() => {
+    if (wakeEventSeq !== lastWakeSeqRef.current) {
+      lastWakeSeqRef.current = wakeEventSeq;
+      setIsCoverMode(false);
+    }
+  }, [wakeEventSeq]);
+
+  // Kiosk Idle Timeout -> auto-enter Cover Mode (disabled during Onboarding, Cover, or Fire Emergency)
+  const idleTimeoutSeconds =
+    snapshot?.config.kioskIdleTimeoutSeconds ??
+    snapshot?.hardware.kiosk_idle_timeout_seconds ??
+    45;
+
+  useEffect(() => {
+    if (showOnboarding || isCoverMode || isFireEmergency) {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+      return;
+    }
+
+    const resetIdleTimer = () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+      }
+      idleTimerRef.current = window.setTimeout(() => {
+        setIsCoverMode(true);
+      }, Math.max(5, idleTimeoutSeconds) * 1000);
+    };
+
+    resetIdleTimer();
+
+    const events: (keyof WindowEventMap)[] = ['pointerdown', 'mousemove', 'keydown', 'touchstart', 'wheel'];
+    events.forEach((ev) => window.addEventListener(ev, resetIdleTimer, { passive: true }));
+
+    return () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+      events.forEach((ev) => window.removeEventListener(ev, resetIdleTimer));
+    };
+  }, [idleTimeoutSeconds, isCoverMode, isFireEmergency, showOnboarding]);
+
+  const panelId = snapshot?.config.panelId ?? snapshot?.hardware.panel_id ?? 'PANEL-01';
+  const panelLocation = snapshot?.config.panelLocation ?? 'Main LV Switchroom — Bay B2';
+  const timezone = snapshot?.config.timezone ?? 'Africa/Cairo';
+  const timeLapseMultiplier = snapshot?.hardware.time_lapse_multiplier ?? 1;
+
+  return (
+    <div
+      className="min-h-screen lg:h-screen lg:overflow-hidden flex flex-col p-2.5 sm:p-3.5 gap-2.5 sm:gap-3 vg-dot-grid relative"
+      style={{ backgroundColor: 'var(--vg-canvas)', color: 'var(--vg-text)' }}
+      data-testid="kiosk-root"
+    >
+      {/* 1. Fire Alarm Full-Screen Crisis Takeover (Absolute Highest Priority — Non-Dismissible) */}
+      {isFireEmergency && snapshot && (
+        <FireAlarmOverlay
+          fireAlarm={snapshot.fire_alarm}
+          panelId={panelId}
+          timezone={timezone}
+          sirenMuted={siren.isMuted}
+          autoplayBlocked={siren.autoplayBlocked}
+          onToggleMute={siren.toggleMute}
+          onUnlockAudio={() => void siren.unlockAudio()}
+        />
+      )}
+
+      {/* 2. Cinematic GSAP VARGuard Logo-Assembly Onboarding Splash */}
+      <AnimatePresence>
+        {!isFireEmergency && showOnboarding && (
+          <OnboardingSplash
+            key={onboardingRunId}
+            wsState={wsState}
+            hasSnapshot={snapshot !== null}
+            hardwareOnline={Boolean(snapshot && !isHardwareStale)}
+            panelId={panelId}
+            onComplete={completeOnboarding}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* 3. Sleek Cover / Screensaver Mode */}
+      <AnimatePresence>
+        {!isFireEmergency && !showOnboarding && isCoverMode && (
+          <CoverScreensaver
+            panelId={panelId}
+            panelLocation={panelLocation}
+            timezone={timezone}
+            nowMs={nowMs}
+            systemStatus={effectiveSystemStatus}
+            onWake={() => setIsCoverMode(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* 4. Top Industrial HMI Header Bar */}
+      <KioskTopBar
+        panelId={panelId}
+        timezone={timezone}
+        nowMs={nowMs}
+        wsState={wsState}
+        isHardwareStale={isHardwareStale}
+        effectiveSystemStatus={effectiveSystemStatus}
+        timeLapseMultiplier={timeLapseMultiplier}
+        sirenMuted={siren.isMuted}
+        onToggleMute={siren.toggleMute}
+        onUnlockAudio={() => void siren.unlockAudio()}
+        onReplayIntro={handleReplayIntro}
+        onEnterCover={() => setIsCoverMode(true)}
+      />
+
+      {/* 5. Dual-Watchdog Stale Data / Hardware Offline Banner */}
+      {isHardwareStale && !isHydrating && (
+        <WatchdogBanner wsState={wsState} heartbeatAgeSeconds={heartbeatAgeSeconds} />
+      )}
+
+      {/* 6. Main Live HMI Dashboard Grid (Zero Awkward Scrolling on 1280x800 & 1080p) */}
+      {!snapshot ? (
+        <main className="flex-1 flex items-center justify-center">
+          <div className="vg-card rounded-2xl px-6 py-5 flex items-center gap-3 text-sm font-semibold">
+            <Loader2 className="w-5 h-5 text-[#005EFF] animate-spin" />
+            <span>{t.onboarding.connecting}</span>
+          </div>
+        </main>
+      ) : (
+        <main className="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3">
+          {/* Row 1: Capacitor Bank & Detuned Reactor Health Gauges */}
+          <section className="shrink-0 flex flex-col gap-2" aria-label={t.health.sectionTitle}>
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2 min-w-0">
+                <Layers className="w-4 h-4 text-[#005EFF] shrink-0" />
+                <h1 className="text-xs sm:text-sm font-extrabold tracking-tight truncate">
+                  {t.health.sectionTitle}
+                </h1>
+              </div>
+              <span
+                className="hidden md:inline text-[11px] font-medium truncate"
+                style={{ color: 'var(--vg-text-muted)' }}
+              >
+                {t.health.sectionSubtitle}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+              {snapshot.components.map((comp) => (
+                <BatteryHealthGauge key={comp.id} component={comp} stale={isHardwareStale} />
+              ))}
+            </div>
+          </section>
+
+          {/* Row 2: Live Electrical Telemetry (8 cols) + Access Control & Maintenance (4 cols) */}
+          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2.5 sm:gap-3">
+            <div className="lg:col-span-8 min-h-0 flex flex-col">
+              <TelemetryPanel
+                latest={snapshot.latest_telemetry}
+                history={telemetryHistory}
+                timezone={timezone}
+                stale={isHardwareStale}
+              />
+            </div>
+
+            <div className="lg:col-span-4 min-h-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 lg:grid-rows-[1.15fr_0.85fr] gap-2.5 sm:gap-3">
+              <AccessControlCard
+                access={snapshot.access}
+                recentLogs={snapshot.recent_access_logs}
+                doorOpenElapsedSeconds={doorOpenElapsedSeconds}
+                unauthorizedAlert={latestUnauthorizedAlert}
+                timezone={timezone}
+              />
+              <MaintenanceCard maintenance={snapshot.maintenance} timezone={timezone} />
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* Floating Mode Switcher Pill (auto-hidden on ?strict=1, Onboarding, Cover, or Fire Emergency) */}
+      <ModeSwitcherPill hidden={showOnboarding || isCoverMode || isFireEmergency} />
+    </div>
+  );
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\pages\PlaceholderPages.tsx ==========
+import { Link } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, Cpu, Globe, Moon, Smartphone, Sun } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
+import { useTheme } from '../context/ThemeContext';
+import { VARGuardLogo } from '../components/VARGuardLogo';
+import { ModeSwitcherPill } from '../components/ModeSwitcherPill';
+
+function MilestonePlaceholder({ mode }: { mode: 'mobile' | 'simulator' }) {
+  const { t, lang, toggleLang } = useLanguage();
+  const { isDark, toggleTheme } = useTheme();
+
+  const isMobile = mode === 'mobile';
+  const Icon = isMobile ? Smartphone : Cpu;
+  const title = isMobile ? t.placeholder.mobileTitle : t.placeholder.simTitle;
+  const badge = isMobile ? t.placeholder.mobileBadge : t.placeholder.simBadge;
+  const desc = isMobile ? t.placeholder.mobileDesc : t.placeholder.simDesc;
+  const features = isMobile ? t.placeholder.mobileFeatures : t.placeholder.simFeatures;
+
+  return (
+    <div
+      className="min-h-screen w-full flex flex-col p-6 vg-dot-grid"
+      style={{ backgroundColor: 'var(--vg-canvas)', color: 'var(--vg-text)' }}
+    >
+      {/* Top Bar */}
+      <div className="max-w-4xl w-full mx-auto flex items-center justify-between gap-4">
+        <VARGuardLogo variant="horizontal" />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer"
+            style={{
+              backgroundColor: 'var(--vg-surface)',
+              borderColor: 'var(--vg-border)',
+            }}
+          >
+            {isDark ? <Sun className="w-3.5 h-3.5 text-[#F59E0B]" /> : <Moon className="w-3.5 h-3.5 text-[#005EFF]" />}
+            <span>{isDark ? t.topbar.dayMode : t.topbar.nightMode}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer"
+            style={{
+              backgroundColor: 'var(--vg-surface)',
+              borderColor: 'var(--vg-border)',
+            }}
+          >
+            <Globe className="w-3.5 h-3.5 text-[#00B8E6]" />
+            <span>{lang === 'en' ? 'عربي' : 'EN'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Card */}
+      <main className="flex-1 flex items-center justify-center py-10">
+        <div className="vg-card max-w-2xl w-full rounded-3xl p-7 sm:p-9 flex flex-col gap-5">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="w-12 h-12 rounded-2xl bg-[#005EFF]/12 text-[#005EFF] flex items-center justify-center">
+              <Icon className="w-6 h-6" />
+            </div>
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#005EFF]/12 text-[#005EFF] border border-[#005EFF]/30">
+              {badge}
+            </span>
+          </div>
+
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{title}</h1>
+            <p className="mt-2.5 text-sm sm:text-base leading-relaxed" style={{ color: 'var(--vg-text-muted)' }}>
+              {desc}
+            </p>
+          </div>
+
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2">
+            {features.map((feat) => (
+              <li
+                key={feat}
+                className="rounded-xl p-3 border text-xs sm:text-sm font-medium flex items-start gap-2"
+                style={{
+                  backgroundColor: 'var(--vg-surface-subtle)',
+                  borderColor: 'var(--vg-border)',
+                }}
+              >
+                <CheckCircle2 className="w-4 h-4 text-[#10B981] shrink-0 mt-0.5" />
+                <span>{feat}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="pt-2">
+            <Link
+              to="/kiosk"
+              className="inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white bg-[#005EFF] hover:bg-[#004ED6] transition-colors"
+            >
+              <ArrowLeft className={`w-4 h-4 ${lang === 'ar' ? 'rotate-180' : ''}`} />
+              <span>{t.placeholder.backToKiosk}</span>
+            </Link>
+          </div>
+        </div>
+      </main>
+
+      <ModeSwitcherPill />
+    </div>
+  );
+}
+
+export function MobilePlaceholderPage() {
+  return <MilestonePlaceholder mode="mobile" />;
+}
+
+export function SimulatorPlaceholderPage() {
+  return <MilestonePlaceholder mode="simulator" />;
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\schemas\panel.ts ==========
+import { z } from 'zod';
+
+export const PanelConfigSchema = z
+  .object({
+    brandName: z.string().default('VARGuard Smart Panel'),
+    brandSubtitle: z.string().default('Smart Capacitor Bank Monitoring & Protection System'),
+    panelId: z.string().default('PANEL-01'),
+    panelLocation: z.string().default('Main LV Switchroom — Bay B2'),
+    facilityName: z.string().default('Industrial Power Distribution Lab'),
+    timezone: z.string().default('Africa/Cairo'),
+    nominalSystemVoltageV: z.number().default(400),
+    nominalFrequencyHz: z.number().default(50),
+    kioskIdleTimeoutSeconds: z.number().positive().default(45),
+    hardwareHeartbeatTimeoutSeconds: z.number().positive().default(10),
+    accessDebounceWindowSeconds: z.number().default(3),
+    doorAjarThresholdSeconds: z.number().positive().default(300),
+    healthAlertThresholds: z.array(z.number()).default([70, 50, 30]),
+    maintenanceDefaultIntervalDays: z.number().default(90),
+    maintenanceDefaultIntervalHours: z.number().default(2160),
+    timeLapseMultiplier: z.number().default(1),
+    supportedLocales: z.array(z.string()).default(['en', 'ar']),
+  })
+  .passthrough();
+
+export const HardwareStatusSchema = z
+  .object({
+    panel_id: z.string(),
+    source: z.string(),
+    firmware_version: z.string().nullable().optional(),
+    hardware_online: z.boolean(),
+    status_banner: z.string(),
+    last_heartbeat_at: z.string().nullable(),
+    data_age_seconds: z.number().nullable(),
+    uptime_seconds: z.number().nullable().optional(),
+    cpu_temp_c: z.number().nullable().optional(),
+    time_lapse_multiplier: z.number(),
+    door_ajar_threshold_seconds: z.number(),
+    heartbeat_timeout_seconds: z.number(),
+    kiosk_idle_timeout_seconds: z.number(),
+  })
+  .passthrough();
+
+export const DoorStateSchema = z.enum(['CLOSED', 'OPEN', 'DOOR_AJAR']);
+
+export const AccessStateSchema = z
+  .object({
+    door_state: DoorStateSchema,
+    opened_at: z.string().nullable(),
+    open_elapsed_seconds: z.number().nullable(),
+    opened_by_engineer_id: z.number().nullable(),
+    opened_by_name: z.string().nullable(),
+    opened_by_role: z.string().nullable(),
+    opened_by_photo_url: z.string().nullable(),
+    ajar_alert_sent: z.boolean(),
+    last_event_type: z.string().nullable(),
+    last_event_at: z.string().nullable(),
+  })
+  .passthrough();
+
+export const FireStateEnumSchema = z.enum(['NORMAL', 'ACTIVE', 'ACKNOWLEDGED']);
+
+export const FireAlarmStateSchema = z
+  .object({
+    state: FireStateEnumSchema,
+    sensor_triggered: z.boolean(),
+    is_emergency: z.boolean(),
+    requires_siren: z.boolean(),
+    can_acknowledge: z.boolean(),
+    can_reset: z.boolean(),
+    zone: z.string().nullable(),
+    smoke_level_ppm: z.number().nullable(),
+    source: z.string().nullable(),
+    triggered_at: z.string().nullable(),
+    acknowledged_at: z.string().nullable(),
+    acknowledged_by_engineer_id: z.number().nullable(),
+    acknowledged_by_name: z.string().nullable(),
+    last_reset_at: z.string().nullable(),
+    last_reset_by_name: z.string().nullable(),
+  })
+  .passthrough();
+
+export const MaintenanceStatusSchema = z.enum(['OK', 'DUE_SOON', 'OVERDUE']);
+
+export const MaintenanceScheduleSchema = z
+  .object({
+    interval_days: z.number(),
+    interval_operating_hours: z.number(),
+    last_maintenance_at: z.string(),
+    next_due_at: z.string(),
+    days_remaining: z.number(),
+    operating_hours_since_maintenance: z.number(),
+    operating_hours_remaining: z.number(),
+    status: MaintenanceStatusSchema,
+    reminder_sent_for_cycle: z.boolean(),
+  })
+  .passthrough();
+
+export const ComponentSchema = z
+  .object({
+    id: z.number(),
+    code: z.string(),
+    name: z.string(),
+    component_type: z.string(),
+    manufacturer: z.string(),
+    model_number: z.string(),
+    stage_number: z.number(),
+    rated_voltage_v: z.number(),
+    rated_current_a: z.number(),
+    rated_capacitance_uf: z.number().nullable(),
+    rated_kvar: z.number().nullable(),
+    rated_inductance_mh: z.number().nullable(),
+    detuning_factor_pct: z.number().nullable(),
+    expected_life_hours: z.number(),
+    rated_temp_c: z.number(),
+    max_overvoltage_ratio: z.number(),
+    max_overcurrent_ratio: z.number(),
+    voltage_stress_exponent: z.number(),
+    current_stress_exponent: z.number(),
+    thermal_doubling_c: z.number(),
+    harmonic_thd_limit_pct: z.number(),
+    soh_percent: z.number(),
+    consumed_life_hours: z.number(),
+    remaining_useful_life_hours: z.number(),
+    remaining_useful_life_days: z.number(),
+    stress_status: z.string(),
+    last_voltage_v: z.number(),
+    last_current_a: z.number(),
+    last_temperature_c: z.number(),
+    last_thd_pct: z.number(),
+    last_acceleration_factor: z.number(),
+    is_energized: z.boolean(),
+    installed_at: z.string().nullable(),
+    last_replaced_at: z.string().nullable(),
+    updated_at: z.string().nullable(),
+  })
+  .passthrough();
+
+export const TelemetryPointSchema = z
+  .object({
+    id: z.number().optional(),
+    recorded_at: z.string().nullable(),
+    panel_id: z.string().optional(),
+    source: z.string().optional(),
+    panel_voltage_v: z.number(),
+    panel_current_a: z.number(),
+    frequency_hz: z.number().nullable().optional(),
+    power_factor: z.number().nullable().optional(),
+    ambient_temp_c: z.number().nullable().optional(),
+    thd_voltage_pct: z.number().nullable().optional(),
+  })
+  .passthrough();
+
+export const TelemetryHistorySchema = z.array(TelemetryPointSchema);
+
+export const RecentAccessLogSchema = z
+  .object({
+    id: z.number(),
+    timestamp: z.string().nullable(),
+    event_type: z.string(),
+    engineer_name: z.string().nullable(),
+    engineer_role: z.string().nullable(),
+    engineer_photo_url: z.string().nullable(),
+    open_duration_seconds: z.number().nullable(),
+    message: z.string(),
+  })
+  .passthrough();
+
+export const SystemStatusSchema = z.enum([
+  'NOMINAL',
+  'MAINTENANCE_ATTENTION',
+  'CRITICAL_HEALTH',
+  'SECURITY_WARNING',
+  'HARDWARE_OFFLINE',
+  'FIRE_EMERGENCY',
+]);
+
+export const SystemSnapshotSchema = z
+  .object({
+    server_time: z.string(),
+    system_status: SystemStatusSchema,
+    config: PanelConfigSchema,
+    hardware: HardwareStatusSchema,
+    access: AccessStateSchema,
+    fire_alarm: FireAlarmStateSchema,
+    maintenance: MaintenanceScheduleSchema,
+    components: z.array(ComponentSchema),
+    latest_telemetry: TelemetryPointSchema.nullable(),
+    unread_notifications: z.number(),
+    recent_access_logs: z.array(RecentAccessLogSchema),
+  })
+  .passthrough();
+
+// WebSocket specific event payloads
+export const TelemetryComponentDeltaSchema = z
+  .object({
+    component_id: z.number(),
+    component_code: z.string(),
+    name: z.string().optional(),
+    component_type: z.string().optional(),
+    voltage_v: z.number(),
+    current_a: z.number(),
+    temperature_c: z.number(),
+    thd_voltage_pct: z.number(),
+    is_energized: z.boolean(),
+    soh_percent: z.number(),
+    remaining_useful_life_hours: z.number(),
+    remaining_useful_life_days: z.number(),
+    stress_status: z.string(),
+    acceleration_factor: z.number(),
+  })
+  .passthrough();
+
+export const TelemetryUpdateEventDataSchema = z
+  .object({
+    recorded_at: z.string(),
+    panel_id: z.string(),
+    source: z.string(),
+    panel_voltage_v: z.number(),
+    panel_current_a: z.number(),
+    frequency_hz: z.number().nullable().optional(),
+    power_factor: z.number().nullable().optional(),
+    ambient_temp_c: z.number().nullable().optional(),
+    thd_voltage_pct: z.number().nullable().optional(),
+    time_lapse_multiplier: z.number().optional(),
+    components: z.array(TelemetryComponentDeltaSchema).default([]),
+  })
+  .passthrough();
+
+export const AccessEventDataSchema = z
+  .object({
+    event_type: z.string(),
+    message: z.string(),
+    biometric_id: z.string().optional(),
+    open_duration_seconds: z.number().nullable().optional(),
+    access_state: AccessStateSchema,
+    log_id: z.number().optional(),
+  })
+  .passthrough();
+
+export const NotificationEventDataSchema = z
+  .object({
+    id: z.number(),
+    created_at: z.string(),
+    category: z.string(),
+    severity: z.string(),
+    title: z.string(),
+    message: z.string(),
+    metadata: z.record(z.unknown()).default({}),
+    is_read: z.boolean().default(false),
+  })
+  .passthrough();
+
+export const WsEnvelopeSchema = z.object({
+  event: z.string(),
+  timestamp: z.string(),
+  data: z.unknown(),
+});
+
+export type PanelConfig = z.infer<typeof PanelConfigSchema>;
+export type HardwareStatus = z.infer<typeof HardwareStatusSchema>;
+export type AccessState = z.infer<typeof AccessStateSchema>;
+export type FireAlarmState = z.infer<typeof FireAlarmStateSchema>;
+export type MaintenanceSchedule = z.infer<typeof MaintenanceScheduleSchema>;
+export type PanelComponent = z.infer<typeof ComponentSchema>;
+export type TelemetryPoint = z.infer<typeof TelemetryPointSchema>;
+export type RecentAccessLog = z.infer<typeof RecentAccessLogSchema>;
+export type SystemStatus = z.infer<typeof SystemStatusSchema>;
+export type SystemSnapshot = z.infer<typeof SystemSnapshotSchema>;
+export type NotificationEvent = z.infer<typeof NotificationEventDataSchema>;
+export type AccessEventData = z.infer<typeof AccessEventDataSchema>;
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\utils\format.ts ==========
+import type { Language } from '../i18n/translations';
+import type {
+  AccessState,
+  FireAlarmState,
+  MaintenanceSchedule,
+  PanelComponent,
+  SystemStatus,
+} from '../schemas/panel';
+
+function safeDate(input: string | Date | number | null | undefined): Date | null {
+  if (input === null || input === undefined) return null;
+  const d = input instanceof Date ? input : new Date(input);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function getSafeTimezone(tz?: string | null): string {
+  const candidate = tz?.trim() || 'Africa/Cairo';
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: candidate }).format(new Date());
+    return candidate;
+  } catch {
+    return 'UTC';
+  }
+}
+
+export function formatFacilityClock(
+  dateInput: string | Date | number,
+  timezone?: string | null,
+  lang: Language = 'en',
+): string {
+  const d = safeDate(dateInput);
+  if (!d) return '--:--:--';
+  const tz = getSafeTimezone(timezone);
+  const locale = lang === 'ar' ? 'en-GB' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: tz,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(d);
+}
+
+export function formatFacilityDate(
+  dateInput: string | Date | number,
+  timezone?: string | null,
+  lang: Language = 'en',
+): string {
+  const d = safeDate(dateInput);
+  if (!d) return '—';
+  const tz = getSafeTimezone(timezone);
+  const locale = lang === 'ar' ? 'ar-EG' : 'en-US';
+  return new Intl.DateTimeFormat(locale, {
+    timeZone: tz,
+    weekday: 'short',
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(d);
+}
+
+export function formatShortTimestamp(
+  dateInput: string | Date | number | null | undefined,
+  timezone?: string | null,
+  lang: Language = 'en',
+): string {
+  const d = safeDate(dateInput);
+  if (!d) return '—';
+  const tz = getSafeTimezone(timezone);
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'en-GB' : 'en-US', {
+    timeZone: tz,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+  }).format(d);
+}
+
+export function formatShortDate(
+  dateInput: string | Date | number | null | undefined,
+  timezone?: string | null,
+  lang: Language = 'en',
+): string {
+  const d = safeDate(dateInput);
+  if (!d) return '—';
+  const tz = getSafeTimezone(timezone);
+  return new Intl.DateTimeFormat(lang === 'ar' ? 'ar-EG' : 'en-US', {
+    timeZone: tz,
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(d);
+}
+
+export function formatChartTick(
+  dateInput: string | null | undefined,
+  timezone?: string | null,
+): string {
+  const d = safeDate(dateInput);
+  if (!d) return '';
+  const tz = getSafeTimezone(timezone);
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: tz,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(d);
+}
+
+export function formatDuration(totalSeconds: number | null | undefined, lang: Language = 'en'): string {
+  if (totalSeconds === null || totalSeconds === undefined || !Number.isFinite(totalSeconds)) {
+    return lang === 'ar' ? '0ث' : '0s';
+  }
+  const secs = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(secs / 3600);
+  const minutes = Math.floor((secs % 3600) / 60);
+  const rem = secs % 60;
+  if (lang === 'ar') {
+    if (hours > 0) return `${hours}س ${String(minutes).padStart(2, '0')}د ${String(rem).padStart(2, '0')}ث`;
+    if (minutes > 0) return `${minutes}د ${String(rem).padStart(2, '0')}ث`;
+    return `${rem}ث`;
+  }
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m ${String(rem).padStart(2, '0')}s`;
+  if (minutes > 0) return `${minutes}m ${String(rem).padStart(2, '0')}s`;
+  return `${rem}s`;
+}
+
+export function formatRemainingLife(
+  days: number,
+  hours: number,
+  lang: Language,
+): { primary: string; secondary: string } {
+  const safeDays = Math.max(0, days);
+  const safeHours = Math.max(0, hours);
+  if (safeDays >= 365) {
+    const yrs = (safeDays / 365).toFixed(1);
+    return {
+      primary: `${yrs} ${lang === 'ar' ? 'سنة' : 'yrs'}`,
+      secondary: `${Math.round(safeDays).toLocaleString('en-US')} ${lang === 'ar' ? 'يوم' : 'd'}`,
+    };
+  }
+  if (safeDays >= 2) {
+    return {
+      primary: `${Math.round(safeDays).toLocaleString('en-US')} ${lang === 'ar' ? 'يوم' : 'days'}`,
+      secondary: `${Math.round(safeHours).toLocaleString('en-US')} ${lang === 'ar' ? 'ساعة' : 'h'}`,
+    };
+  }
+  return {
+    primary: `${safeHours.toFixed(1)} ${lang === 'ar' ? 'ساعة' : 'hrs'}`,
+    secondary: `${safeDays.toFixed(1)} ${lang === 'ar' ? 'يوم' : 'd'}`,
+  };
+}
+
+export function localizeComponentTitle(comp: PanelComponent, lang: Language): string {
+  if (lang === 'en') return comp.name;
+  if (comp.component_type === 'DETUNED_REACTOR') {
+    const pct = comp.detuning_factor_pct ? `${comp.detuning_factor_pct}%` : '7%';
+    return `المفاعل المحدد للتوافقيات ${pct}`;
+  }
+  const kvar = comp.rated_kvar ? `${comp.rated_kvar} kVAR` : '';
+  return `مكثف قدرة — مرحلة ${comp.stage_number}${kvar ? ` (${kvar})` : ''}`;
+}
+
+export function computeSystemStatus(params: {
+  fireAlarm: FireAlarmState;
+  hardwareOnline: boolean;
+  access: AccessState;
+  components: PanelComponent[];
+  maintenance: MaintenanceSchedule;
+}): SystemStatus {
+  const { fireAlarm, hardwareOnline, access, components, maintenance } = params;
+  if (fireAlarm.state === 'ACTIVE' || fireAlarm.state === 'ACKNOWLEDGED') {
+    return 'FIRE_EMERGENCY';
+  }
+  if (!hardwareOnline) {
+    return 'HARDWARE_OFFLINE';
+  }
+  if (access.door_state === 'DOOR_AJAR') {
+    return 'SECURITY_WARNING';
+  }
+  if (components.some((c) => c.soh_percent <= 30 || c.stress_status === 'CRITICAL')) {
+    return 'CRITICAL_HEALTH';
+  }
+  if (maintenance.status === 'OVERDUE' || components.some((c) => c.soh_percent <= 70)) {
+    return 'MAINTENANCE_ATTENTION';
+  }
+  return 'NOMINAL';
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\utils\safety.ts ==========
+/**
+ * Strict URL sanitization & XSS-safe helpers.
+ * Only relative paths strictly rooted at `/uploads/` are allowed for engineer avatars.
+ */
+export function sanitizePhotoUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return null;
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed.startsWith('/uploads/')) {
+    return null;
+  }
+  // Block protocol-relative URLs, path traversal, backslashes, and control characters
+  if (
+    trimmed.startsWith('//') ||
+    trimmed.includes('..') ||
+    trimmed.includes('\\') ||
+    /[\u0000-\u001F\u007F]/.test(trimmed)
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
+/**
+ * Extract 1-2 clean initials from English or Arabic engineer names (ignoring honorific prefixes).
+ */
+export function getInitials(fullName: string | null | undefined): string {
+  if (!fullName) return 'VG';
+  const cleaned = fullName
+    .trim()
+    .replace(/^(eng\.|dr\.|mr\.|ms\.|mrs\.|م\.|مهندس)\s*/i, '')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'VG';
+  if (parts.length === 1) {
+    return Array.from(parts[0]).slice(0, 2).join('').toUpperCase();
+  }
+  const first = Array.from(parts[0])[0] ?? '';
+  const second = Array.from(parts[parts.length - 1])[0] ?? '';
+  return `${first}${second}`.toUpperCase();
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\src\vite-env.d.ts ==========
+/// <reference types="vite/client" />
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\tsconfig.app.json ==========
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "ES2022",
+    "useDefineForClassFields": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["src"]
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\tsconfig.json ==========
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\tsconfig.node.json ==========
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
+  },
+  "include": ["vite.config.ts"]
+}
+
+
+
+========== C:\Users\Dell\Downloads\VARGuard\voltguard-smart-panel\frontend\vite.config.ts ==========
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+
+export default defineConfig({
+  plugins: [react(), tailwindcss()],
+  server: {
+    host: true,
+    port: 5173,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+      '/ws': {
+        target: 'http://127.0.0.1:8000',
+        ws: true,
+        changeOrigin: true,
+      },
+      '/uploads': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+      '/health': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+      },
+    },
+  },
+  build: {
+    target: 'es2022',
+    sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor: ['react', 'react-dom', 'react-router-dom', 'zod'],
+          motion: ['gsap', 'framer-motion'],
+          charts: ['recharts'],
+        },
+      },
+    },
+  },
+});
+

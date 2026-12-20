@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="vg-bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#08183A" />
+      <stop offset="100%" stop-color="#060B18" />
+    </linearGradient>
+    <linearGradient id="vg-bolt" x1="20" y1="112" x2="108" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#005EFF" />
+      <stop offset="55%" stop-color="#00A8FF" />
+      <stop offset="100%" stop-color="#00DCFF" />
+    </linearGradient>
+    <linearGradient id="vg-arc" x1="14" y1="98" x2="116" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#005EFF" />
+      <stop offset="100%" stop-color="#00DCFF" />
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#vg-bg)" />
+  <!-- Orbital Arc -->
+  <path
+    d="M84 26C101 22 115 28 114 42C113 51 106 59 97 65C103 58 107 49 106 42C105 32 95 27 84 26Z"
+    fill="url(#vg-arc)"
+  />
+  <path
+    d="M39 60C24 68 13 82 17 95C21 106 39 105 60 95C42 100 26 99 24 90C22 81 30 69 39 60Z"
+    fill="url(#vg-arc)"
+  />
+  <!-- V -->
+  <path
+    d="M17 34H34L48 67L57 52H67L48 92H40L17 34Z"
+    fill="#F1F5F9"
+  />
+  <!-- R -->
+  <path
+    d="M78 34H95C108 34 114 41 114 51C114 60 108 66 99 68L115 92H97L83 70H75L69 78V62H92C97 62 100 58 100 52C100 47 97 44 91 44H74L78 34Z"
+    fill="#F1F5F9"
+  />
+  <!-- Lightning Bolt -->
+  <path
+    d="M86 14L49 62H64L42 114L85 57H68L86 14Z"
+    fill="url(#vg-bolt)"
+  />
+</svg>

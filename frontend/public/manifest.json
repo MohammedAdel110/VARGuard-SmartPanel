@@ -1,0 +1,66 @@
+{
+  "name": "VARGuard Smart Panel",
+  "short_name": "VARGuard",
+  "description": "Smart Capacitor Bank & Detuned Reactor Monitoring, Biometric Access Control & Fire Protection HMI & Engineer PWA",
+  "start_url": "/mobile",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060B18",
+  "theme_color": "#005EFF",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/varguard-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Engineer Mobile",
+      "short_name": "Mobile",
+      "description": "Open Engineer Mobile Companion PWA",
+      "url": "/mobile",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Kiosk HMI",
+      "short_name": "Kiosk",
+      "description": "Open Industrial Panel Kiosk HMI",
+      "url": "/kiosk",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Fire & Safety",
+      "short_name": "Safety",
+      "description": "Open Fire Safety & Maintenance Control",
+      "url": "/mobile?tab=safety",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

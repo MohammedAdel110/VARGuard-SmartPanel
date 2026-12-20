@@ -1,0 +1,18 @@
+{
+  "brandName": "VARGuard Smart Panel",
+  "brandSubtitle": "Smart Capacitor Bank Monitoring & Protection System",
+  "panelId": "PANEL-01",
+  "panelLocation": "Main LV Switchroom — Bay B2",
+  "facilityName": "Industrial Power Distribution Lab",
+  "timezone": "Africa/Cairo",
+  "nominalSystemVoltageV": 400.0,
+  "nominalFrequencyHz": 50.0,
+  "kioskIdleTimeoutSeconds": 45,
+  "hardwareHeartbeatTimeoutSeconds": 10,
+  "accessDebounceWindowSeconds": 3.0,
+  "doorAjarThresholdSeconds": 300,
+  "healthAlertThresholds": [70, 50, 30],
+  "maintenanceDefaultIntervalDays": 90,
+  "maintenanceDefaultIntervalHours": 2160,
+  "supportedLocales": ["en", "ar"]
+}

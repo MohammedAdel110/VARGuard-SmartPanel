@@ -1,0 +1,32 @@
+[Unit]
+Description=VARGuard Smart Panel — Raspberry Pi Edge Hardware Bridge
+Documentation=file:///opt/varguard/rpi-edge/README.md
+After=network-online.target time-sync.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=varguard
+Group=dialout
+SupplementaryGroups=gpio
+WorkingDirectory=/opt/varguard/rpi-edge
+EnvironmentFile=/opt/varguard/rpi-edge/.env
+ExecStart=/opt/varguard/rpi-edge/.venv/bin/python /opt/varguard/rpi-edge/main.py
+Restart=always
+RestartSec=5
+TimeoutStopSec=15
+KillSignal=SIGTERM
+
+# Security hardening (compatible with GPIO & serial devices)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/dev
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=varguard-edge
+
+[Install]
+WantedBy=multi-user.target
