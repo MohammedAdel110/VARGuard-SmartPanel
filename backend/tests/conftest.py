@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config import get_settings
 from app.database import create_engine_for_url, get_db, init_db
 from app.main import create_app
+from app.routers.auth import login_rate_limiter
 from app.seed import seed_database
 
 
@@ -38,10 +39,15 @@ async def test_env(tmp_path: Path):
     uploads_dir.mkdir(parents=True, exist_ok=True)
 
     # Isolate environment settings per test
+    os.environ["APP_ENV"] = "development"
+    os.environ.pop("SEED_DEMO_DATA", None)
+    os.environ.pop("INITIAL_SUPERADMIN_PASSWORD", None)
+    os.environ["WS_REQUIRE_AUTH"] = "false"
     os.environ["DISABLE_BACKGROUND_WATCHDOG"] = "true"
     os.environ["UPLOADS_DIR"] = str(uploads_dir)
     os.environ["HARDWARE_API_KEY"] = ""
     os.environ["JWT_SECRET_KEY"] = "test-jwt-secret-key-for-varguard-pytest-2026"
+    login_rate_limiter.reset()
     get_settings.cache_clear()
     settings = get_settings()
 
@@ -76,7 +82,12 @@ async def test_env(tmp_path: Path):
     }
 
     await engine.dispose()
+    os.environ["APP_ENV"] = "development"
+    os.environ.pop("SEED_DEMO_DATA", None)
+    os.environ.pop("INITIAL_SUPERADMIN_PASSWORD", None)
+    os.environ["WS_REQUIRE_AUTH"] = "false"
     os.environ["HARDWARE_API_KEY"] = ""
+    login_rate_limiter.reset()
     get_settings.cache_clear()
 
 

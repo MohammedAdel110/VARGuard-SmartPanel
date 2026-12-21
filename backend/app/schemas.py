@@ -315,6 +315,13 @@ class TokenResponse(BaseModel):
     user: EngineerOut
 
 
+class ChangePasswordResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    message: str
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+
+
 # ---------------------------------------------------------------------------
 # Components & Datasheet Configuration
 # ---------------------------------------------------------------------------

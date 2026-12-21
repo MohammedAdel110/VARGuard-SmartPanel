@@ -95,7 +95,7 @@ async def test_maintenance_due_reminder_and_completion_logbook(client, admin_hea
     assert r_due.status_code == 200
     assert r_due.json()["status"] == "OVERDUE"
 
-    notifs = (await client.get("/api/v1/notifications?category=MAINTENANCE")).json()
+    notifs = (await client.get("/api/v1/notifications?category=MAINTENANCE", headers=admin_headers)).json()
     assert any("Maintenance Due" in n["title"] for n in notifs)
 
     # Complete maintenance with engineer signature
@@ -116,6 +116,6 @@ async def test_maintenance_due_reminder_and_completion_logbook(client, admin_hea
     assert r_done.json()["schedule"]["status"] == "OK"
     assert r_done.json()["schedule"]["operating_hours_since_maintenance"] == 0.0
 
-    logs = (await client.get("/api/v1/maintenance/logs")).json()
+    logs = (await client.get("/api/v1/maintenance/logs", headers=admin_headers)).json()
     assert logs[0]["signature"] == eng["full_name"]
     assert "Torque check" in logs[0]["checklist"]

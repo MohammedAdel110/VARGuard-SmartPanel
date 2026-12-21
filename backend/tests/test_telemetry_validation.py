@@ -127,7 +127,7 @@ async def test_time_lapse_aging_triggers_health_threshold_and_explicit_replaceme
     cap3 = next(c for c in comps if c["code"] == "CAP-03")
     assert cap3["soh_percent"] < 70.0
 
-    notifs = (await client.get("/api/v1/notifications?category=HEALTH")).json()
+    notifs = (await client.get("/api/v1/notifications?category=HEALTH", headers=admin_headers)).json()
     assert any("CAP-03" in n["title"] for n in notifs)
 
     engineers = (await client.get("/api/v1/engineers", headers=admin_headers)).json()

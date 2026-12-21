@@ -74,6 +74,11 @@ async def _run_sqlite_auto_migrations(conn) -> None:
             text("ALTER TABLE engineers ADD COLUMN password_hash VARCHAR(255) NOT NULL DEFAULT ''")
         )
 
+    if "token_version" not in columns:
+        await conn.execute(
+            text("ALTER TABLE engineers ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1")
+        )
+
     # Normalize any legacy free-text role strings into canonical RBAC roles
     await conn.execute(
         text(

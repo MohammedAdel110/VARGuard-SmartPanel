@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.database import get_db
-from app.models import Notification, PushSubscription, ensure_utc
+from app.models import Engineer, Notification, PushSubscription, ensure_utc
 from app.schemas import PushSubscriptionRequest
-from app.security import get_current_user
+from app.security import ROLE_ADMIN, ROLE_SUPER_ADMIN, get_current_user
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["Notifications"])
 
@@ -40,8 +40,10 @@ async def list_notifications(
     category: str | None = Query(default=None),
     unread_only: bool = Query(default=False),
     limit: int = Query(default=60, ge=1, le=200),
+    current_user: Engineer = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict[str, Any]]:
+    include_biometric_id = current_user.role in (ROLE_ADMIN, ROLE_SUPER_ADMIN)
     stmt = select(Notification).order_by(desc(Notification.created_at), desc(Notification.id))
     if category:
         stmt = stmt.where(Notification.category == category.upper())
@@ -50,19 +52,24 @@ async def list_notifications(
     stmt = stmt.limit(limit)
 
     res = await db.execute(stmt)
-    return [
-        {
-            "id": n.id,
-            "created_at": ensure_utc(n.created_at).isoformat() if n.created_at else None,
-            "category": n.category,
-            "severity": n.severity,
-            "title": n.title,
-            "message": n.message,
-            "metadata": json.loads(n.metadata_json or "{}"),
-            "is_read": n.is_read,
-        }
-        for n in res.scalars().all()
-    ]
+    items: list[dict[str, Any]] = []
+    for n in res.scalars().all():
+        metadata = json.loads(n.metadata_json or "{}")
+        if not include_biometric_id and isinstance(metadata, dict):
+            metadata.pop("biometric_id", None)
+        items.append(
+            {
+                "id": n.id,
+                "created_at": ensure_utc(n.created_at).isoformat() if n.created_at else None,
+                "category": n.category,
+                "severity": n.severity,
+                "title": n.title,
+                "message": n.message,
+                "metadata": metadata,
+                "is_read": n.is_read,
+            }
+        )
+    return items
 
 
 @router.post("/{notification_id}/read", dependencies=[Depends(get_current_user)])

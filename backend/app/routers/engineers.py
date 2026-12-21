@@ -22,6 +22,7 @@ from app.services.storage import (
     save_fallback_avatar,
     save_validated_engineer_photo,
 )
+from app.ws.manager import ws_manager
 
 router = APIRouter(prefix="/api/v1/engineers", tags=["Authorized Engineers"])
 
@@ -221,8 +222,10 @@ async def update_engineer(
                 )
 
     new_password = updates.pop("password", None)
+    password_changed = new_password is not None
     if new_password is not None:
         eng.password_hash = hash_password(new_password)
+        eng.token_version = int(eng.token_version or 1) + 1
 
     for key, val in updates.items():
         if isinstance(val, str):
@@ -235,6 +238,12 @@ async def update_engineer(
         await _sync_live_access_state(db, eng)
     await db.commit()
     await db.refresh(eng)
+
+    if not eng.is_active:
+        await ws_manager.disconnect_user(eng.id, reason="Account deactivated.")
+    elif password_changed:
+        await ws_manager.disconnect_user(eng.id, reason="Password changed.")
+
     return eng
 
 
@@ -291,9 +300,12 @@ async def delete_engineer(
                 detail="Cannot delete the last active SUPER_ADMIN.",
             )
 
+    deleted_id = eng.id
     old_photo_url = eng.photo_url
     await db.delete(eng)
     await db.commit()
+
+    await ws_manager.disconnect_user(deleted_id, reason="Account deleted.")
 
     if old_photo_url:
         delete_upload_file(old_photo_url)

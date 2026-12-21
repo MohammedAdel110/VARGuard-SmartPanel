@@ -60,6 +60,7 @@ def create_access_token(user: Engineer) -> str:
         "biometric_id": user.biometric_id,
         "role": user.role,
         "team": user.team,
+        "tv": int(getattr(user, "token_version", 1) or 1),
         "iat": int(now.timestamp()),
         "exp": int(exp.timestamp()),
     }
@@ -128,7 +129,45 @@ async def get_current_user(
             detail="This account is inactive. Contact an administrator.",
         )
 
+    token_tv = payload.get("tv")
+    if isinstance(token_tv, bool) or not isinstance(token_tv, int) or token_tv != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session has been invalidated. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
     return user
+
+
+async def resolve_user_from_token(token: str, db: AsyncSession) -> Engineer | None:
+    """Resolve an active Engineer from a raw JWT string, returning None if invalid or inactive."""
+    clean = token.strip()
+    if not clean:
+        return None
+    try:
+        payload = decode_access_token(clean)
+        user_id = int(str(payload.get("sub")))
+    except (HTTPException, TypeError, ValueError):
+        return None
+
+    user = await db.get(Engineer, user_id)
+    if user is None or not user.is_active:
+        return None
+    token_tv = payload.get("tv")
+    if isinstance(token_tv, bool) or not isinstance(token_tv, int) or token_tv != user.token_version:
+        return None
+    return user
+
+
+async def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: AsyncSession = Depends(get_db),
+) -> Engineer | None:
+    """Return the authenticated active Engineer if a valid Bearer token is present, else None."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        return None
+    return await resolve_user_from_token(credentials.credentials, db)
 
 
 def require_roles(*allowed_roles: str) -> Callable[..., Any]:
@@ -151,10 +190,21 @@ require_super_admin = require_roles(ROLE_SUPER_ADMIN)
 
 
 def _verify_key(provided: str | None, expected: str, header_name: str) -> None:
-    """Enforce constant-time HMAC comparison whenever an API key is configured."""
+    """Enforce constant-time HMAC comparison for hardware API keys.
+
+    Fail-closed in production: when APP_ENV == "production", an empty expected key
+    NEVER bypasses authentication. Optional empty-key bypass is restricted strictly
+    to development mode.
+    """
+    settings = get_settings()
     expected_clean = expected.strip()
     if not expected_clean:
-        # Optional enforcement: when unset in local lab/dev env, allow seamlessly
+        if settings.is_production:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"{header_name} authentication is required in production.",
+            )
+        # Optional enforcement strictly in development/local lab mode
         return
 
     if not provided or not hmac.compare_digest(provided.strip(), expected_clean):

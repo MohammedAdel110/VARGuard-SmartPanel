@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.models import Engineer, FireAlarmEvent, ensure_utc
 from app.schemas import FireAcknowledgeRequest, FireResetRequest
-from app.security import get_current_user, require_admin
+from app.security import get_current_user, get_optional_current_user, require_admin
 from app.services.fire_alarm import (
     acknowledge_fire_alarm,
     get_or_create_fire_state,
@@ -23,12 +23,16 @@ router = APIRouter(prefix="/api/v1/fire", tags=["Fire Safety"])
 
 
 @router.get("/state")
-async def get_fire_state(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+async def get_fire_state(
+    current_user: Engineer | None = Depends(get_optional_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Return current fire alarm state (sanitized without personal names when unauthenticated)."""
     fire = await get_or_create_fire_state(db)
-    return serialize_fire_state(fire)
+    return serialize_fire_state(fire, include_pii=current_user is not None)
 
 
-@router.get("/events")
+@router.get("/events", dependencies=[Depends(get_current_user)])
 async def list_fire_events(
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
@@ -68,19 +72,13 @@ async def post_reset_fire(
     current_user: Engineer = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """Step 2: Safe Fire Reset requires ADMIN or SUPER_ADMIN."""
-    engineer = current_user
-    if payload.engineer_id is not None and payload.engineer_id != current_user.id:
-        chosen = await db.get(Engineer, payload.engineer_id)
-        if chosen is None or not chosen.is_active:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Authorized engineer not found.",
-            )
-        engineer = chosen
+    """Step 2: Safe Fire Reset requires ADMIN or SUPER_ADMIN.
+
+    Always attributes the reset audit entry to the authenticated `current_user`.
+    """
     return await reset_fire_alarm(
         db,
-        engineer=engineer,
+        engineer=current_user,
         notes=payload.notes,
         confirm_safe=payload.confirm_safe,
     )

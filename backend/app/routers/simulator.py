@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import asc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.database import get_db
 from app.models import Engineer, utcnow
 from app.schemas import SimulatorSettingsUpdate
-from app.security import require_admin
+from app.security import ROLE_ADMIN, ROLE_SUPER_ADMIN, get_optional_current_user, require_admin
 from app.services.maintenance import trigger_maintenance_due_demo
 from app.services.telemetry import get_or_create_hardware_status, serialize_hardware_status
 from app.ws.manager import ws_manager
@@ -31,8 +32,28 @@ async def get_simulator_settings(db: AsyncSession = Depends(get_db)) -> dict[str
 
 
 @router.get("/biometric-roster")
-async def get_simulator_biometric_roster(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
-    """Minimal read-only biometric ID list for /simulator door-open demos (no PII)."""
+async def get_simulator_biometric_roster(
+    current_user: Engineer | None = Depends(get_optional_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """Read-only biometric ID list for /simulator demos.
+
+    Requires ADMIN or SUPER_ADMIN authentication in production (APP_ENV=production)
+    to prevent PII/biometric ID disclosure.
+    """
+    if get_settings().is_production:
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required to access biometric roster in production.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        if current_user.role not in (ROLE_ADMIN, ROLE_SUPER_ADMIN):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Admin privileges required to access biometric roster in production.",
+            )
+
     res = await db.execute(
         select(Engineer)
         .where(Engineer.is_active.is_(True))

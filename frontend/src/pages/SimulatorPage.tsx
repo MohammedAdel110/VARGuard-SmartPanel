@@ -793,6 +793,9 @@ export function SimulatorPage() {
           pendingAuthRetryRef.current = null;
         }}
         onAuthReady={() => {
+          if (engineers.length === 0) {
+            void loadEngineers();
+          }
           const cb = pendingAuthRetryRef.current;
           pendingAuthRetryRef.current = null;
           if (cb) cb();

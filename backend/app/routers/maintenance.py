@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.models import Engineer, MaintenanceLog, ensure_utc, utcnow
 from app.schemas import MaintenanceCompleteRequest, MaintenanceScheduleUpdate
-from app.security import require_admin
+from app.security import get_current_user, require_admin
 from app.services.maintenance import (
     complete_maintenance,
     evaluate_maintenance_status,
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/api/v1/maintenance", tags=["Maintenance"])
 
 @router.get("/schedule")
 async def get_maintenance_schedule(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    sched, _, _ = await evaluate_maintenance_status(db, commit=True)
+    sched, _, _ = await evaluate_maintenance_status(db, commit=False, emit_notifications=False)
     return serialize_schedule(sched)
 
 
@@ -55,7 +55,7 @@ async def update_maintenance_schedule(
     return serialized
 
 
-@router.get("/logs")
+@router.get("/logs", dependencies=[Depends(get_current_user)])
 async def list_maintenance_logs(
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),

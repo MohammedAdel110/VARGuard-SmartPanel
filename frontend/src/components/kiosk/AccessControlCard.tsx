@@ -122,7 +122,9 @@ export function AccessControlCard({
             </div>
             <div className="text-[11px] mt-0.5" style={{ color: 'var(--vg-text-secondary)' }}>
               {unauthorizedAlert
-                ? `${t.access.biometricId}: ${unauthorizedAlert.biometricId} • ${formatShortTimestamp(unauthorizedAlert.timestamp, timezone, lang)}`
+                ? unauthorizedAlert.biometricId
+                  ? `${t.access.biometricId}: ${unauthorizedAlert.biometricId} • ${formatShortTimestamp(unauthorizedAlert.timestamp, timezone, lang)}`
+                  : `${t.access.unauthorizedSub} • ${formatShortTimestamp(unauthorizedAlert.timestamp, timezone, lang)}`
                 : recentLogs[0]?.message || t.access.unauthorizedSub}
             </div>
           </div>
@@ -171,7 +173,7 @@ export function AccessControlCard({
             </>
           ) : (
             <div className="text-xs mt-1" style={{ color: 'var(--vg-text-muted)' }}>
-              {t.access.noRecentEvents}
+              {isDoorOpen || isDoorAjar ? badgeStyle.label : t.access.noRecentEvents}
             </div>
           )}
         </div>

@@ -69,12 +69,15 @@ async def evaluate_maintenance_status(
     manager: ConnectionManager = ws_manager,
     now: datetime | None = None,
     commit: bool = True,
+    emit_notifications: bool = True,
 ) -> tuple[MaintenanceSchedule, bool, PendingNotification | None]:
     """Recompute maintenance status (OK / DUE_SOON / OVERDUE).
 
     When `commit=True`, commits and dispatches notifications + WS broadcast post-commit.
     When `commit=False`, returns `(schedule, status_changed, pending_notification)` so the
     caller can commit atomically and dispatch post-commit.
+    When `emit_notifications=False`, computes status read-only without mutating reminder
+    flags or queuing notifications (safe for HTTP GET handlers).
     """
     ref_now = ensure_utc(now) or utcnow()
     sched = await get_or_create_schedule(db)
@@ -94,7 +97,7 @@ async def evaluate_maintenance_status(
         sched.status = "OK"
 
     pending_notif: PendingNotification | None = None
-    if sched.status == "OVERDUE" and not sched.reminder_sent_for_cycle:
+    if emit_notifications and sched.status == "OVERDUE" and not sched.reminder_sent_for_cycle:
         sched.reminder_sent_for_cycle = True
         sched.updated_at = ref_now
         msg = (

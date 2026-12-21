@@ -25,6 +25,7 @@ import {
   isAndroidNative,
   openNativeFullScreenAlarmSettings,
   requestNativeNotificationPermission,
+  silenceNativeFireAlarm,
   type FireMonitorStatus,
 } from '../utils/nativeFireMonitor';
 import { registerPwaServiceWorker } from '../utils/pwa';
@@ -97,7 +98,27 @@ export function MobilePage() {
 
   const fireState = snapshot?.fire_alarm.state ?? null;
   const requiresSiren = fireState === 'ACTIVE';
-  const siren = useSirenAudio(requiresSiren, { resetMuteWhenInactive: true });
+  // On Android native, FireMonitorService plays the native alarm siren (R.raw.siren);
+  // disable the duplicate Web Audio siren so only one crisp alarm plays.
+  const siren = useSirenAudio(requiresSiren && !androidNative, { resetMuteWhenInactive: true });
+  const [nativeSirenMuted, setNativeSirenMuted] = useState(false);
+
+  useEffect(() => {
+    if (!requiresSiren) {
+      setNativeSirenMuted(false);
+    }
+  }, [requiresSiren]);
+
+  const effectiveSirenMuted = androidNative ? nativeSirenMuted : siren.isMuted;
+
+  const handleToggleSirenMute = useCallback(() => {
+    if (androidNative) {
+      void silenceNativeFireAlarm();
+      setNativeSirenMuted(true);
+      return;
+    }
+    siren.toggleMute();
+  }, [androidNative, siren.toggleMute]);
 
   // Register Service Worker cleanly (no-op on non-HTTPS LAN without console errors)
   useEffect(() => {
@@ -210,7 +231,7 @@ export function MobilePage() {
 
       if (data.type === 'VARGUARD_FIRE_PUSH') {
         void refreshNow();
-        if (!siren.isMuted) {
+        if (!effectiveSirenMuted && !androidNative) {
           void siren.unlockAudio();
         }
         return;
@@ -230,7 +251,7 @@ export function MobilePage() {
         if (targetTab === 'safety') {
           scrollToFirePanel();
           void refreshNow();
-          if (!siren.isMuted) {
+          if (!effectiveSirenMuted && !androidNative) {
             void siren.unlockAudio();
           }
         }
@@ -243,7 +264,7 @@ export function MobilePage() {
     return () => {
       navigator.serviceWorker.removeEventListener('message', handleSwMessage);
     };
-  }, [handleSelectTab, refreshNow, scrollToFirePanel, siren.isMuted, siren.unlockAudio]);
+  }, [androidNative, effectiveSirenMuted, handleSelectTab, refreshNow, scrollToFirePanel, siren.unlockAudio]);
 
   const handleRetryHydration = useCallback(async () => {
     setIsRetrying(true);
@@ -278,8 +299,8 @@ export function MobilePage() {
         <FireEmergencyStrip
           fireAlarm={snapshot.fire_alarm}
           sirenAutoplayBlocked={siren.autoplayBlocked}
-          sirenMuted={siren.isMuted}
-          onToggleSirenMute={siren.toggleMute}
+          sirenMuted={effectiveSirenMuted}
+          onToggleSirenMute={handleToggleSirenMute}
           onUnlockSiren={() => void siren.unlockAudio()}
           onOpenFireControl={() => {
             handleSelectTab('safety');
@@ -471,9 +492,9 @@ export function MobilePage() {
                 timezone={timezone}
                 onStateMutated={() => void refreshNow()}
                 onOpenProfile={() => setProfileOpen(true)}
-                sirenMuted={siren.isMuted}
+                sirenMuted={effectiveSirenMuted}
                 sirenAutoplayBlocked={siren.autoplayBlocked}
-                onToggleSirenMute={siren.toggleMute}
+                onToggleSirenMute={handleToggleSirenMute}
                 onUnlockSiren={() => void siren.unlockAudio()}
               />
             )}

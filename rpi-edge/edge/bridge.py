@@ -17,7 +17,7 @@ from edge.client import (
     VARGuardEdgeClient,
 )
 from edge.config import EdgeSettings
-from edge.sensors.base import BiometricScanEvent, SensorBundle
+from edge.sensors.base import BiometricScanEvent, ElectricalReading, SensorBundle, ThermalReading
 
 logger = logging.getLogger("varguard.edge.bridge")
 
@@ -93,23 +93,26 @@ class VARGuardEdgeBridge:
         self._started_monotonic = time.monotonic()
         self._stop_event = asyncio.Event()
 
-        # Initialize debouncers from initial pin state so boot never emits false transitions
+        # Initialize door debouncer from initial pin state so boot never emits false door events.
         self._door_debouncer = EdgeDebouncer(
             initial_state=self._sensors.door_reed.is_door_open(),
             debounce_seconds=settings.door_debounce_seconds,
         )
-        initial_fire = self._sensors.fire.read()
+        # Always initialize fire debouncer to False so if the Raspberry Pi reboots while the
+        # fire relay is ALREADY HIGH, it immediately triggers and transmits the fire alarm
+        # after the debounce window.
         self._fire_debouncer = EdgeDebouncer(
-            initial_state=initial_fire.sensor_triggered,
+            initial_state=False,
             debounce_seconds=settings.fire_debounce_seconds,
         )
         self._last_biometric_scan: BiometricScanEvent | None = None
         self._last_biometric_at: float = 0.0
 
-    def build_telemetry_frame(self) -> TelemetryFrame:
-        electrical = self._sensors.electrical.read()
-        thermal = self._sensors.thermal.read(electrical=electrical)
-
+    def _assemble_telemetry_frame(
+        self,
+        electrical: ElectricalReading,
+        thermal: ThermalReading,
+    ) -> TelemetryFrame:
         comp_frames = [
             ComponentTelemetryFrame(
                 component_code=item.component_code,
@@ -138,8 +141,7 @@ class VARGuardEdgeBridge:
             components=comp_frames,
         )
 
-    def build_heartbeat_frame(self) -> HeartbeatFrame:
-        thermal = self._sensors.thermal.read()
+    def _assemble_heartbeat_frame(self, thermal: ThermalReading) -> HeartbeatFrame:
         uptime_seconds = max(0, int(time.monotonic() - self._started_monotonic))
         return HeartbeatFrame(
             panel_id=self._settings.panel_id,
@@ -149,6 +151,24 @@ class VARGuardEdgeBridge:
             cpu_temp_c=thermal.cpu_temp_c,
             timestamp=datetime.now(timezone.utc),
         )
+
+    def build_telemetry_frame(self) -> TelemetryFrame:
+        electrical = self._sensors.electrical.read()
+        thermal = self._sensors.thermal.read(electrical=electrical)
+        return self._assemble_telemetry_frame(electrical, thermal)
+
+    def build_heartbeat_frame(self) -> HeartbeatFrame:
+        thermal = self._sensors.thermal.read()
+        return self._assemble_heartbeat_frame(thermal)
+
+    async def _build_telemetry_frame_async(self) -> TelemetryFrame:
+        electrical = await asyncio.to_thread(self._sensors.electrical.read)
+        thermal = await asyncio.to_thread(self._sensors.thermal.read, electrical)
+        return self._assemble_telemetry_frame(electrical, thermal)
+
+    async def _build_heartbeat_frame_async(self) -> HeartbeatFrame:
+        thermal = await asyncio.to_thread(self._sensors.thermal.read)
+        return self._assemble_heartbeat_frame(thermal)
 
     async def poll_gpio_and_biometrics(self) -> list[dict[str, Any]]:
         """Poll biometric reader, door reed switch, and fire pin with edge debouncing."""
@@ -222,10 +242,10 @@ class VARGuardEdgeBridge:
 
     async def run_once(self) -> dict[str, Any]:
         """Execute one heartbeat, one telemetry frame, and one GPIO/biometric poll."""
-        hb_frame = self.build_heartbeat_frame()
+        hb_frame = await self._build_heartbeat_frame_async()
         hb_res = await self._client.send_heartbeat(hb_frame)
 
-        tel_frame = self.build_telemetry_frame()
+        tel_frame = await self._build_telemetry_frame_async()
         tel_res = await self._client.send_telemetry(tel_frame)
 
         events = await self.poll_gpio_and_biometrics()
@@ -238,7 +258,7 @@ class VARGuardEdgeBridge:
     async def _telemetry_loop(self) -> None:
         while not self._stop_event.is_set():
             try:
-                frame = self.build_telemetry_frame()
+                frame = await self._build_telemetry_frame_async()
                 res = await self._client.send_telemetry(frame)
                 if res is not None:
                     logger.info(
@@ -262,7 +282,7 @@ class VARGuardEdgeBridge:
     async def _heartbeat_loop(self) -> None:
         while not self._stop_event.is_set():
             try:
-                frame = self.build_heartbeat_frame()
+                frame = await self._build_heartbeat_frame_async()
                 res = await self._client.send_heartbeat(frame)
                 if res is not None:
                     logger.debug(

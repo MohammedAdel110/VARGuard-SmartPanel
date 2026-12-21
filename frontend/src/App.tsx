@@ -16,7 +16,6 @@ import {
   isAndroidNative,
   requestNativeNotificationPermission,
   startNativeFireMonitor,
-  stopNativeFireMonitor,
   subscribeNativeFireRoute,
 } from './utils/nativeFireMonitor';
 import {
@@ -84,7 +83,7 @@ function DefaultEntryRedirect() {
  * - Android hardware back button handling
  */
 function NativeAppLifecycle() {
-  const { isAuthenticated, token } = useAuth();
+  const { isAuthenticated, isInitializing, token } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [serverUrl, setServerUrl] = useState<string>(() => getSavedServerUrl());
@@ -105,15 +104,15 @@ function NativeAppLifecycle() {
     return () => window.removeEventListener(SERVER_URL_CHANGED_EVENT, sync);
   }, []);
 
-  // 3. Sync background FireMonitor foreground service with authentication & Server URL
+  // 3. Sync background FireMonitor foreground service with authentication & Server URL.
+  // Never stop an existing monitor during boot initialization or transient offline states;
+  // AuthContext.clearSession() handles stopping it on explicit logout or auth revocation.
   useEffect(() => {
-    if (!isAndroidNative()) return;
+    if (!isAndroidNative() || isInitializing) return;
     if (isAuthenticated && token && serverUrl) {
       void startNativeFireMonitor(serverUrl, token);
-    } else if (!isAuthenticated) {
-      void stopNativeFireMonitor();
     }
-  }, [isAuthenticated, token, serverUrl]);
+  }, [isAuthenticated, isInitializing, token, serverUrl]);
 
   // 4. Listen for full-screen fire alarm launch routes (`/mobile?tab=safety`)
   useEffect(() => {

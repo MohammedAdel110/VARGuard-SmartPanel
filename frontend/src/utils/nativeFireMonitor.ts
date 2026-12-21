@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { getStoredAuthToken } from '../context/AuthContext';
 import { isNativeApp } from './serverUrl';
 
 export interface FireMonitorStatus {
@@ -18,6 +19,7 @@ export interface FireRouteEvent {
 interface FireMonitorPlugin {
   start(options: { serverUrl: string; token?: string | null }): Promise<{ running: boolean }>;
   stop(): Promise<{ running: boolean }>;
+  silenceAlarm(): Promise<{ silenced: boolean }>;
   getStatus(): Promise<FireMonitorStatus>;
   requestNotificationPermission(): Promise<{ granted: boolean }>;
   openFullScreenIntentSettings(): Promise<void>;
@@ -66,11 +68,12 @@ export async function initializeNativeShell(): Promise<void> {
 
 export async function startNativeFireMonitor(
   serverUrl: string,
-  token: string | null,
+  token?: string | null,
 ): Promise<boolean> {
   if (!isAndroidNative() || !serverUrl) return false;
   try {
-    const res = await FireMonitorNative.start({ serverUrl, token });
+    const resolvedToken = (token ?? getStoredAuthToken())?.trim() || null;
+    const res = await FireMonitorNative.start({ serverUrl, token: resolvedToken });
     return Boolean(res?.running);
   } catch (err) {
     console.warn('[VARGuard] FireMonitor.start failed:', err);
@@ -84,6 +87,15 @@ export async function stopNativeFireMonitor(): Promise<void> {
     await FireMonitorNative.stop();
   } catch (err) {
     console.warn('[VARGuard] FireMonitor.stop failed:', err);
+  }
+}
+
+export async function silenceNativeFireAlarm(): Promise<void> {
+  if (!isAndroidNative()) return;
+  try {
+    await FireMonitorNative.silenceAlarm();
+  } catch (err) {
+    console.warn('[VARGuard] FireMonitor.silenceAlarm failed:', err);
   }
 }
 

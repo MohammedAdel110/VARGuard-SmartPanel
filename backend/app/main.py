@@ -28,6 +28,7 @@ from app.routers import (
     notifications,
     simulator,
 )
+from app.security import resolve_user_from_token
 from app.seed import seed_database
 from app.services.telemetry import log_telemetry_anomaly
 from app.services.watchdog import watchdog_loop
@@ -43,6 +44,7 @@ logger = logging.getLogger("voltguard.main")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    settings.validate_runtime_security()
     settings.uploads_path.mkdir(parents=True, exist_ok=True)
 
     await init_db()
@@ -167,6 +169,7 @@ def _mount_frontend_spa(app: FastAPI, frontend_dist: Path) -> None:
 
 def create_app(frontend_dist_dir: Path | None = None) -> FastAPI:
     settings = get_settings()
+    settings.validate_runtime_security()
     brand_name = str(settings.panel_config.get("brandName", "VARGuard Smart Panel"))
 
     app = FastAPI(
@@ -192,6 +195,8 @@ def create_app(frontend_dist_dir: Path | None = None) -> FastAPI:
     async def add_security_headers(request: Request, call_next):
         response = await call_next(request)
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("X-Frame-Options", "DENY")
         return response
 
     # Static serving for validated engineer photos & SVG fallback avatars
@@ -276,21 +281,73 @@ def create_app(frontend_dist_dir: Path | None = None) -> FastAPI:
 
     @app.websocket("/ws/live")
     async def websocket_live(websocket: WebSocket):
-        await ws_manager.connect(websocket)
-        try:
-            # Send full initial system snapshot on connect
+        runtime_settings = get_settings()
+        has_token_param = "token" in websocket.query_params
+        raw_token = websocket.query_params.get("token", "").strip()
+        auth_header = websocket.headers.get("authorization", "").strip()
+        explicit_token_provided = has_token_param or bool(auth_header)
+        if not raw_token and auth_header.lower().startswith("bearer "):
+            raw_token = auth_header[7:].strip()
+
+        async def _load_auth_and_snapshot():
+            async def _resolve(db):
+                user = await resolve_user_from_token(raw_token, db) if raw_token else None
+                if explicit_token_provided and user is None:
+                    return (
+                        False,
+                        None,
+                        None,
+                        None,
+                        4401,
+                        "Invalid, expired, or revoked authentication token.",
+                    )
+                is_auth = user is not None
+                if runtime_settings.ws_require_auth and not is_auth:
+                    return (
+                        False,
+                        None,
+                        None,
+                        None,
+                        status.WS_1008_POLICY_VIOLATION,
+                        "Authentication required.",
+                    )
+                snap = await dashboard.build_system_snapshot(db, authenticated=is_auth)
+                return (
+                    is_auth,
+                    (user.id if user is not None else None),
+                    (user.role if user is not None else None),
+                    snap,
+                    None,
+                    None,
+                )
+
             session_getter = app.dependency_overrides.get(dashboard.get_db)
             if session_getter is not None:
                 gen = session_getter()
                 db = await anext(gen)
                 try:
-                    snap = await dashboard.build_system_snapshot(db)
+                    return await _resolve(db)
                 finally:
                     await gen.aclose()
             else:
                 async with async_session_factory() as db:
-                    snap = await dashboard.build_system_snapshot(db)
+                    return await _resolve(db)
 
+        is_authenticated, user_id, user_role, snap, reject_code, reject_reason = await _load_auth_and_snapshot()
+        if reject_code is not None or snap is None:
+            await websocket.close(
+                code=reject_code or status.WS_1008_POLICY_VIOLATION,
+                reason=reject_reason or "Authentication required.",
+            )
+            return
+
+        await ws_manager.connect(
+            websocket,
+            authenticated=is_authenticated,
+            user_id=user_id,
+            role=user_role,
+        )
+        try:
             await ws_manager.send_personal(websocket, "snapshot", snap)
 
             while True:

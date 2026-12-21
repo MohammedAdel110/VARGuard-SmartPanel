@@ -11,7 +11,7 @@ from app.services.watchdog import run_watchdog_tick
 
 
 @pytest.mark.asyncio
-async def test_heartbeat_staleness_marks_hardware_offline(client, test_env):
+async def test_heartbeat_staleness_marks_hardware_offline(client, test_env, admin_headers):
     # Send fresh heartbeat -> hardware online
     r_hb = await client.post(
         "/api/v1/hardware/heartbeat",
@@ -35,7 +35,7 @@ async def test_heartbeat_staleness_marks_hardware_offline(client, test_env):
     assert snap_offline["hardware"]["status_banner"] == "HARDWARE OFFLINE / STALE DATA"
     assert snap_offline["system_status"] == "HARDWARE_OFFLINE"
 
-    hw_notifs = (await client.get("/api/v1/notifications?category=HARDWARE")).json()
+    hw_notifs = (await client.get("/api/v1/notifications?category=HARDWARE", headers=admin_headers)).json()
     assert any("HARDWARE OFFLINE / STALE DATA" in n["message"] for n in hw_notifs)
 
 

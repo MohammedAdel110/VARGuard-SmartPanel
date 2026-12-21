@@ -8,6 +8,7 @@ and realistic initial telemetry, access, maintenance, and notification history.
 from __future__ import annotations
 
 import json
+import logging
 import math
 from datetime import timedelta
 
@@ -31,6 +32,8 @@ from app.models import (
 from app.security import ROLE_ADMIN, ROLE_ENGINEER, ROLE_SUPER_ADMIN, hash_password
 from app.services.storage import save_fallback_avatar
 
+logger = logging.getLogger("voltguard.seed")
+
 
 SEED_ENGINEER_SPECS = [
     {
@@ -42,7 +45,6 @@ SEED_ENGINEER_SPECS = [
         "email": "superadmin@varguard.local",
         "phone": "+20 100 555 0001",
         "password": "SuperAdmin@2026!",
-        "slug": "khaled_superadmin",
     },
     {
         "biometric_id": "BIO-1001",
@@ -53,7 +55,6 @@ SEED_ENGINEER_SPECS = [
         "email": "admin@varguard.local",
         "phone": "+20 100 555 0101",
         "password": "Admin@2026!",
-        "slug": "ahmed_hassan",
     },
     {
         "biometric_id": "BIO-1002",
@@ -64,7 +65,6 @@ SEED_ENGINEER_SPECS = [
         "email": "sara.mansoor@varguard.local",
         "phone": "+20 100 555 0102",
         "password": "Engineer@2026!",
-        "slug": "sara_almansoor",
     },
     {
         "biometric_id": "BIO-1003",
@@ -75,7 +75,6 @@ SEED_ENGINEER_SPECS = [
         "email": "omar.khaled@varguard.local",
         "phone": "+20 100 555 0103",
         "password": "Engineer@2026!",
-        "slug": "omar_khaled",
     },
     {
         "biometric_id": "BIO-1004",
@@ -86,17 +85,76 @@ SEED_ENGINEER_SPECS = [
         "email": "youssef.tarek@varguard.local",
         "phone": "+20 100 555 0104",
         "password": "Engineer@2026!",
-        "slug": "youssef_tarek",
     },
 ]
 
 
+async def bootstrap_production_admin(db: AsyncSession) -> Engineer | None:
+    """Bootstrap an initial production SUPER_ADMIN from environment variables when none exists.
+
+    Never uses hardcoded passwords. Requires INITIAL_SUPERADMIN_PASSWORD (>= 8 chars).
+    """
+    settings = get_settings()
+    existing_sa_count = int(
+        (
+            await db.execute(
+                select(func.count(Engineer.id)).where(Engineer.role == ROLE_SUPER_ADMIN)
+            )
+        ).scalar()
+        or 0
+    )
+    if existing_sa_count > 0:
+        return None
+
+    bootstrap_pw = settings.initial_superadmin_password.strip()
+    if not bootstrap_pw:
+        logger.warning(
+            "No SUPER_ADMIN account exists and demo seeding is disabled (APP_ENV=%s). "
+            "Set INITIAL_SUPERADMIN_PASSWORD (>= 8 chars) to bootstrap an initial Super Admin account.",
+            settings.app_env,
+        )
+        return None
+
+    if len(bootstrap_pw) < 8:
+        raise RuntimeError(
+            "INITIAL_SUPERADMIN_PASSWORD must be at least 8 characters long."
+        )
+
+    bio_id = settings.initial_superadmin_biometric_id.strip() or "BIO-0001"
+    email = settings.initial_superadmin_email.strip().lower() or "superadmin@varguard.local"
+    full_name = settings.initial_superadmin_name.strip() or "System Super Administrator"
+
+    avatar_url = save_fallback_avatar(full_name)
+    admin = Engineer(
+        biometric_id=bio_id,
+        full_name=full_name,
+        role=ROLE_SUPER_ADMIN,
+        team="Core Operations",
+        department="Core Operations",
+        email=email,
+        phone=None,
+        photo_url=avatar_url,
+        password_hash=hash_password(bootstrap_pw),
+        is_admin=True,
+        is_active=True,
+    )
+    db.add(admin)
+    await db.flush()
+    logger.info(
+        "Bootstrapped initial SUPER_ADMIN account (biometric_id=%s, email=%s) from INITIAL_SUPERADMIN_PASSWORD.",
+        bio_id,
+        email,
+    )
+    return admin
+
+
 async def seed_database(db: AsyncSession) -> None:
-    """Populate initial realistic dataset if tables are empty (safe to run repeatedly)."""
-    cfg = get_settings().panel_config
+    """Populate singleton state rows and, when enabled, initial demo dataset (idempotent)."""
+    settings = get_settings()
+    cfg = settings.panel_config
     now = utcnow()
 
-    # 1. Singleton state tables
+    # 1. Singleton state tables (always required for both development & production)
     if await db.get(AccessState, 1) is None:
         db.add(AccessState(id=1, door_state="CLOSED", ajar_alert_sent=False))
 
@@ -108,12 +166,12 @@ async def seed_database(db: AsyncSession) -> None:
             HardwareStatus(
                 id=1,
                 panel_id=str(cfg.get("panelId", "PANEL-01")),
-                source="seed-init",
+                source="seed-init" if settings.should_seed_demo_data else "boot",
                 firmware_version="1.0.0",
-                hardware_online=True,
-                last_heartbeat_at=now,
-                uptime_seconds=14280,
-                cpu_temp_c=46.4,
+                hardware_online=settings.should_seed_demo_data,
+                last_heartbeat_at=now if settings.should_seed_demo_data else None,
+                uptime_seconds=14280 if settings.should_seed_demo_data else 0,
+                cpu_temp_c=46.4 if settings.should_seed_demo_data else None,
                 time_lapse_multiplier=1.0,
                 door_ajar_threshold_seconds=int(cfg.get("doorAjarThresholdSeconds", 300)),
                 heartbeat_timeout_seconds=int(cfg.get("hardwareHeartbeatTimeoutSeconds", 10)),
@@ -124,17 +182,41 @@ async def seed_database(db: AsyncSession) -> None:
     if await db.get(MaintenanceSchedule, 1) is None:
         interval_days = int(cfg.get("maintenanceDefaultIntervalDays", 90))
         interval_hours = float(cfg.get("maintenanceDefaultIntervalHours", 2160.0))
-        db.add(
-            MaintenanceSchedule(
-                id=1,
-                interval_days=interval_days,
-                interval_operating_hours=interval_hours,
-                last_maintenance_at=now - timedelta(days=48),
-                next_due_at=now + timedelta(days=max(1, interval_days - 48)),
-                operating_hours_since_maintenance=1142.5,
-                status="OK",
-                reminder_sent_for_cycle=False,
+        if settings.should_seed_demo_data:
+            db.add(
+                MaintenanceSchedule(
+                    id=1,
+                    interval_days=interval_days,
+                    interval_operating_hours=interval_hours,
+                    last_maintenance_at=now - timedelta(days=48),
+                    next_due_at=now + timedelta(days=max(1, interval_days - 48)),
+                    operating_hours_since_maintenance=1142.5,
+                    status="OK",
+                    reminder_sent_for_cycle=False,
+                )
             )
+        else:
+            db.add(
+                MaintenanceSchedule(
+                    id=1,
+                    interval_days=interval_days,
+                    interval_operating_hours=interval_hours,
+                    last_maintenance_at=now,
+                    next_due_at=now + timedelta(days=interval_days),
+                    operating_hours_since_maintenance=0.0,
+                    status="OK",
+                    reminder_sent_for_cycle=False,
+                )
+            )
+
+    if not settings.should_seed_demo_data:
+        await bootstrap_production_admin(db)
+        await db.commit()
+        return
+
+    if settings.is_production:
+        logger.warning(
+            "SECURITY WARNING: Seeding hardcoded demo accounts & sample data in PRODUCTION because SEED_DEMO_DATA=true!"
         )
 
     # 2. Engineers (RBAC roles, teams, English & Arabic UTF-8 + SVG avatars)
@@ -146,7 +228,7 @@ async def seed_database(db: AsyncSession) -> None:
         )
         existing_eng = existing_res.scalar_one_or_none()
         if existing_eng is None:
-            avatar_url = save_fallback_avatar(item["full_name"], slug=item["slug"])
+            avatar_url = save_fallback_avatar(item["full_name"])
             eng = Engineer(
                 biometric_id=item["biometric_id"],
                 full_name=item["full_name"],

@@ -50,7 +50,7 @@ export function ProfileModal({
   onOpenServerSettings,
 }: ProfileModalProps) {
   const { t, lang } = useLanguage();
-  const { user, updateCurrentUser, logout } = useAuth();
+  const { user, updateCurrentUser, updateToken, logout } = useAuth();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Photo state
@@ -181,10 +181,13 @@ export function ProfileModal({
 
     setPwBusy(true);
     try {
-      await panelApi.changePassword({
+      const res = await panelApi.changePassword({
         current_password: currentPassword,
         new_password: newPassword,
       });
+      if (res.access_token) {
+        updateToken(res.access_token);
+      }
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');

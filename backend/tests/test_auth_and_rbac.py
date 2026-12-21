@@ -490,6 +490,7 @@ async def test_sqlite_auto_migration_from_legacy_engineers_table(tmp_path: Path)
         cols = {row[1] for row in (await conn.execute(text("PRAGMA table_info(engineers)"))).fetchall()}
         assert "team" in cols
         assert "password_hash" in cols
+        assert "token_version" in cols
         rows = (await conn.execute(text("SELECT biometric_id, role, team, password_hash FROM engineers"))).fetchall()
         by_bio = {r[0]: r for r in rows}
         assert "BIO-0001" in by_bio

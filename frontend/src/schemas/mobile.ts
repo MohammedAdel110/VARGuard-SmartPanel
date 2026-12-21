@@ -28,6 +28,15 @@ export const LoginResponseSchema = z.object({
   user: EngineerSchema,
 });
 
+export const ChangePasswordResponseSchema = z
+  .object({
+    status: z.string(),
+    message: z.string(),
+    access_token: z.string().min(1),
+    token_type: z.literal('bearer').optional().default('bearer'),
+  })
+  .passthrough();
+
 export const BiometricRosterItemSchema = z.object({
   id: z.number(),
   biometric_id: z.string(),
@@ -106,6 +115,7 @@ export const PushConfigSchema = z
 
 export type Engineer = z.infer<typeof EngineerSchema>;
 export type LoginResponse = z.infer<typeof LoginResponseSchema>;
+export type ChangePasswordResponse = z.infer<typeof ChangePasswordResponseSchema>;
 export type BiometricRosterItem = z.infer<typeof BiometricRosterItemSchema>;
 export type AccessLogItem = z.infer<typeof AccessLogItemSchema>;
 export type NotificationItem = z.infer<typeof NotificationItemSchema>;

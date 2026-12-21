@@ -21,6 +21,7 @@ import {
 } from '../utils/serverUrl';
 
 export const AUTH_TOKEN_STORAGE_KEY = 'varguard.accessToken';
+export const AUTH_TOKEN_CHANGED_EVENT = 'varguard:auth-token-changed';
 export const HARDWARE_KEY_STORAGE_KEY = 'varguard.hardwareKey';
 
 export function getStoredAuthToken(): string | null {
@@ -34,14 +35,18 @@ export function getStoredAuthToken(): string | null {
 }
 
 export function setStoredAuthToken(token: string | null): void {
+  const clean = token?.trim() ?? '';
   try {
-    if (token && token.trim()) {
-      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token.trim());
+    if (clean) {
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, clean);
     } else {
       localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     }
   } catch {
     // ignore storage errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(AUTH_TOKEN_CHANGED_EVENT));
   }
 }
 
@@ -68,6 +73,7 @@ interface AuthContextValue {
   logout: () => void;
   refreshUser: () => Promise<Engineer | null>;
   updateCurrentUser: (next: Engineer) => void;
+  updateToken: (nextToken: string) => void;
   // Optional hardware key for /simulator edge ingestion when backend sets HARDWARE_API_KEY
   hardwareKey: string | null;
   isHardwareUnlocked: boolean;
@@ -218,6 +224,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(next);
   }, []);
 
+  const updateToken = useCallback((nextToken: string) => {
+    const clean = nextToken.trim();
+    if (!clean) return;
+    setStoredAuthToken(clean);
+    setToken(clean);
+  }, []);
+
   const setHardwareKey = useCallback((key: string | null) => {
     const clean = key?.trim() ?? '';
     try {
@@ -255,6 +268,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshUser,
       updateCurrentUser,
+      updateToken,
       hardwareKey,
       isHardwareUnlocked: Boolean(hardwareKey),
       setHardwareKey,
@@ -272,6 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       refreshUser,
       updateCurrentUser,
+      updateToken,
       hardwareKey,
       setHardwareKey,
       clearHardwareKey,

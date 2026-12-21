@@ -3,6 +3,7 @@ import { resolveApiUrl } from '../utils/serverUrl';
 import {
   AccessLogItemSchema,
   BiometricRosterItemSchema,
+  ChangePasswordResponseSchema,
   EngineerSchema,
   FireEventItemSchema,
   LoginResponseSchema,
@@ -13,6 +14,7 @@ import {
   parseListDefensively,
   type AccessLogItem,
   type BiometricRosterItem,
+  type ChangePasswordResponse,
   type Engineer,
   type FireEventItem,
   type LoginResponse,
@@ -192,12 +194,21 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
         detail = 'Uploaded file exceeds maximum allowed size (2 MB).';
       } else if (response.status === 422) {
         detail = 'Submitted values failed validation.';
+      } else if (response.status === 429) {
+        detail = 'Too many attempts. Please wait a moment and try again.';
       } else {
         detail = `Server returned HTTP ${response.status}.`;
       }
     }
 
-    if (response.status === 401 && !skipUnauthorizedRedirect && includeAuth && unauthorizedHandler) {
+    const isDeactivatedAccount =
+      response.status === 403 && /inactive|deactivated/i.test(detail);
+    if (
+      (response.status === 401 || isDeactivatedAccount) &&
+      !skipUnauthorizedRedirect &&
+      includeAuth &&
+      unauthorizedHandler
+    ) {
       unauthorizedHandler();
     }
 
@@ -452,11 +463,12 @@ export const panelApi = {
     return EngineerSchema.parse(raw);
   },
 
-  async changePassword(payload: ChangePasswordPayload): Promise<void> {
-    await apiRequest('/api/v1/auth/change-password', {
+  async changePassword(payload: ChangePasswordPayload): Promise<ChangePasswordResponse> {
+    const raw = await apiRequest<unknown>('/api/v1/auth/change-password', {
       method: 'POST',
       body: payload,
     });
+    return ChangePasswordResponseSchema.parse(raw);
   },
 
   // Notifications & Web Push
@@ -646,7 +658,7 @@ export const panelApi = {
   // Hardware Ingestion & Simulator Controls
   async listSimulatorBiometricRoster(): Promise<BiometricRosterItem[]> {
     const raw = await apiRequest<unknown>('/api/v1/simulator/biometric-roster', {
-      includeAuth: false,
+      includeAuth: true,
       skipUnauthorizedRedirect: true,
     });
     return parseListDefensively(BiometricRosterItemSchema, raw, 'biometric_roster');

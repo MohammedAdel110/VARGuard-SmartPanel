@@ -12,10 +12,12 @@ rpi-edge/.env
 **/node_modules/
 frontend/dist/
 
-# Local SQLite database files
+# Local SQLite database files, uploads & edge spool queues
 backend/*.db
 backend/*.db-shm
 backend/*.db-wal
+backend/uploads/
+rpi-edge/data/
 
 # Android / Capacitor build outputs
 frontend/android/app/build/
@@ -25,3 +27,6 @@ frontend/android/local.properties
 # OS / editor artifacts
 .DS_Store
 Thumbs.db
+
+# Local uploaded engineer avatars
+backend/uploads/

@@ -42,6 +42,10 @@ class EdgeSettings(BaseSettings):
     http_max_retries: int = Field(default=3, ge=0, le=10)
     http_retry_backoff_seconds: float = Field(default=0.5, ge=0.05, le=15.0)
 
+    # Persistent local JSONL spool for critical events (fire alarms & door access) during outages
+    event_spool_path: str = Field(default=str(EDGE_ROOT / "data" / "critical_events_spool.jsonl"))
+    event_spool_max_items: int = Field(default=1000, ge=10, le=50000)
+
     # Raspberry Pi BCM GPIO pins (valid BCM range 2..27)
     gpio_fire_pin: int = Field(default=17, ge=2, le=27)
     gpio_fire_active_high: bool = Field(default=True)

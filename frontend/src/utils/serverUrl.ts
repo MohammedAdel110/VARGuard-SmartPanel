@@ -128,9 +128,14 @@ export function resolveApiUrl(path: string): string {
 /**
  * Builds the WebSocket URL (`wss://` or `ws://`) for `/ws/live`.
  * Uses the saved backend URL in Capacitor (or when overridden), otherwise `window.location`.
+ * Attaches `?token=<jwt>` when an authenticated JWT is supplied.
  */
-export function buildLiveWsUrl(path = '/ws/live'): string {
+export function buildLiveWsUrl(path = '/ws/live', token?: string | null): string {
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
+  const cleanToken = token?.trim() ?? '';
+  const pathWithToken = cleanToken
+    ? `${cleanPath}${cleanPath.includes('?') ? '&' : '?'}token=${encodeURIComponent(cleanToken)}`
+    : cleanPath;
   const base = getApiBaseUrl();
 
   if (base) {
@@ -138,14 +143,14 @@ export function buildLiveWsUrl(path = '/ws/live'): string {
       const parsed = new URL(base);
       const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
       const basePath = parsed.pathname.replace(/\/+$/, '');
-      return `${wsProto}//${parsed.host}${basePath}${cleanPath}`;
+      return `${wsProto}//${parsed.host}${basePath}${pathWithToken}`;
     } catch {
       // fall through to window.location
     }
   }
 
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${protocol}//${window.location.host}${cleanPath}`;
+  return `${protocol}//${window.location.host}${pathWithToken}`;
 }
 
 /**

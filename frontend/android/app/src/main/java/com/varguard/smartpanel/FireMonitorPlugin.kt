@@ -110,6 +110,23 @@ class FireMonitorPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun silenceAlarm(call: PluginCall) {
+        val intent = Intent(context, FireMonitorService::class.java).apply {
+            action = FireMonitorService.ACTION_SILENCE_ALARM
+        }
+        try {
+            context.startService(intent)
+        } catch (_: Exception) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(FireMonitorService.FIRE_ALARM_NOTIFICATION_ID)
+        }
+
+        val result = JSObject()
+        result.put("silenced", true)
+        call.resolve(result)
+    }
+
+    @PluginMethod
     fun getStatus(call: PluginCall) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 

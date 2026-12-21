@@ -29,7 +29,7 @@ async def get_or_create_fire_state(db: AsyncSession) -> FireAlarmState:
     return fire
 
 
-def serialize_fire_state(fire: FireAlarmState) -> dict[str, Any]:
+def serialize_fire_state(fire: FireAlarmState, *, include_pii: bool = True) -> dict[str, Any]:
     can_reset = fire.state == "ACKNOWLEDGED" and not fire.sensor_triggered
     return {
         "state": fire.state,
@@ -43,10 +43,10 @@ def serialize_fire_state(fire: FireAlarmState) -> dict[str, Any]:
         "source": fire.source,
         "triggered_at": ensure_utc(fire.triggered_at).isoformat() if fire.triggered_at else None,
         "acknowledged_at": ensure_utc(fire.acknowledged_at).isoformat() if fire.acknowledged_at else None,
-        "acknowledged_by_engineer_id": fire.acknowledged_by_engineer_id,
-        "acknowledged_by_name": fire.acknowledged_by_name,
+        "acknowledged_by_engineer_id": fire.acknowledged_by_engineer_id if include_pii else None,
+        "acknowledged_by_name": fire.acknowledged_by_name if include_pii else None,
         "last_reset_at": ensure_utc(fire.last_reset_at).isoformat() if fire.last_reset_at else None,
-        "last_reset_by_name": fire.last_reset_by_name,
+        "last_reset_by_name": fire.last_reset_by_name if include_pii else None,
     }
 
 

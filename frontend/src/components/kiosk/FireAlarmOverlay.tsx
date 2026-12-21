@@ -238,14 +238,16 @@ export function FireAlarmOverlay({
               <div className="text-[11px] uppercase tracking-wider text-white/60 font-semibold">
                 {isActive ? t.fire.sirenActive : t.fire.acknowledgedBy}
               </div>
-              {!isActive && fireAlarm.acknowledged_by_name ? (
+              {!isActive ? (
                 <div className="mt-1">
                   <div dir="auto" className="text-base font-bold text-[#FDE68A] truncate">
-                    {fireAlarm.acknowledged_by_name}
+                    {fireAlarm.acknowledged_by_name || t.fire.acknowledgedHeading}
                   </div>
-                  <div className="vg-num text-xs text-white/70">
-                    {formatShortTimestamp(fireAlarm.acknowledged_at, timezone, lang)}
-                  </div>
+                  {fireAlarm.acknowledged_at && (
+                    <div className="vg-num text-xs text-white/70">
+                      {formatShortTimestamp(fireAlarm.acknowledged_at, timezone, lang)}
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="text-sm font-bold text-white/90 mt-1">

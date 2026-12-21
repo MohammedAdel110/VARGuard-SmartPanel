@@ -53,21 +53,28 @@ async def get_or_create_access_state(db: AsyncSession) -> AccessState:
     return state
 
 
-def serialize_access_state(state: AccessState, now: datetime | None = None) -> dict[str, Any]:
+def serialize_access_state(
+    state: AccessState,
+    now: datetime | None = None,
+    *,
+    include_pii: bool = True,
+) -> dict[str, Any]:
     ref_now = ensure_utc(now) or utcnow()
     opened_at = ensure_utc(state.opened_at)
+    is_open = state.door_state in ("OPEN", "DOOR_AJAR")
     open_elapsed = None
-    if state.door_state in ("OPEN", "DOOR_AJAR") and opened_at is not None:
+    if is_open and opened_at is not None:
         open_elapsed = max(0, int((ref_now - opened_at).total_seconds()))
 
     return {
         "door_state": state.door_state,
+        "door_open": is_open,
         "opened_at": opened_at.isoformat() if opened_at else None,
         "open_elapsed_seconds": open_elapsed,
-        "opened_by_engineer_id": state.opened_by_engineer_id,
-        "opened_by_name": state.opened_by_name,
-        "opened_by_role": state.opened_by_role,
-        "opened_by_photo_url": state.opened_by_photo_url,
+        "opened_by_engineer_id": state.opened_by_engineer_id if include_pii else None,
+        "opened_by_name": state.opened_by_name if include_pii else None,
+        "opened_by_role": state.opened_by_role if include_pii else None,
+        "opened_by_photo_url": state.opened_by_photo_url if include_pii else None,
         "ajar_alert_sent": state.ajar_alert_sent,
         "last_event_type": state.last_event_type,
         "last_event_at": ensure_utc(state.last_event_at).isoformat() if state.last_event_at else None,

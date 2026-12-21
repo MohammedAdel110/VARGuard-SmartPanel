@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import platform
 from pathlib import Path
+from typing import Any
 
 from edge.config import EdgeSettings
 from edge.sensors.base import (
@@ -202,31 +203,65 @@ class OneWireThermalDriver(ThermalSensor):
 class SerialBiometricReaderDriver(BiometricReaderSensor):
     """Non-blocking UART serial hook for fingerprint/RFID access controller modules."""
 
-    def __init__(self, port: str, baudrate: int = 57600) -> None:
-        try:
-            import serial  # type: ignore[import-not-found]
-        except ImportError as exc:
-            raise HardwareDriverUnavailableError(
-                "Serial driver 'pyserial' is not installed. Install `pyserial` on Raspberry Pi OS, "
-                "or run in `--mock` mode."
-            ) from exc
+    MAX_RX_BUFFER_BYTES = 4096
 
-        self._serial = serial.Serial(port=port, baudrate=baudrate, timeout=0)
+    def __init__(self, port: str, baudrate: int = 57600, serial_port: Any | None = None) -> None:
+        if serial_port is not None:
+            self._serial = serial_port
+        else:
+            try:
+                import serial  # type: ignore[import-not-found]
+            except ImportError as exc:
+                raise HardwareDriverUnavailableError(
+                    "Serial driver 'pyserial' is not installed. Install `pyserial` on Raspberry Pi OS, "
+                    "or run in `--mock` mode."
+                ) from exc
+
+            self._serial = serial.Serial(port=port, baudrate=baudrate, timeout=0)
+        self._rx_buffer = bytearray()
 
     def poll_scan(self) -> BiometricScanEvent | None:
-        raw = self._serial.readline()
-        if not raw:
-            return None
-        line = raw.decode("utf-8", errors="ignore").strip()
-        if not line:
-            return None
-        # Expected line protocol from MCU/reader: "FINGERPRINT:BIO-1001" or "BIO-1001"
-        if ":" in line:
-            method_raw, bio_id = line.split(":", 1)
-            method_upper = method_raw.strip().upper()
-            method = method_upper if method_upper in ("FINGERPRINT", "FACE", "PIN", "RFID") else "FINGERPRINT"
-            return BiometricScanEvent(biometric_id=bio_id.strip(), auth_method=method)  # type: ignore[arg-type]
-        return BiometricScanEvent(biometric_id=line, auth_method="FINGERPRINT")
+        waiting = getattr(self._serial, "in_waiting", None)
+        if isinstance(waiting, int):
+            chunk = self._serial.read(waiting) if waiting > 0 else b""
+        else:
+            chunk = self._serial.read(256)
+
+        if chunk:
+            self._rx_buffer.extend(chunk)
+
+        while True:
+            newline_idx = self._rx_buffer.find(b"\n")
+            if newline_idx == -1:
+                if len(self._rx_buffer) > self.MAX_RX_BUFFER_BYTES:
+                    logger.warning(
+                        "UART biometric rx buffer exceeded %d bytes without newline; discarding partial frame.",
+                        self.MAX_RX_BUFFER_BYTES,
+                    )
+                    self._rx_buffer.clear()
+                return None
+
+            raw_line = bytes(self._rx_buffer[:newline_idx])
+            del self._rx_buffer[: newline_idx + 1]
+
+            line = raw_line.decode("utf-8", errors="ignore").strip()
+            if not line:
+                continue
+
+            # Expected line protocol from MCU/reader: "FINGERPRINT:BIO-1001" or "BIO-1001"
+            if ":" in line:
+                method_raw, bio_id = line.split(":", 1)
+                bio_id_clean = bio_id.strip()
+                if not bio_id_clean:
+                    continue
+                method_upper = method_raw.strip().upper()
+                method = (
+                    method_upper
+                    if method_upper in ("FINGERPRINT", "FACE", "PIN", "RFID")
+                    else "FINGERPRINT"
+                )
+                return BiometricScanEvent(biometric_id=bio_id_clean, auth_method=method)  # type: ignore[arg-type]
+            return BiometricScanEvent(biometric_id=line, auth_method="FINGERPRINT")
 
     def close(self) -> None:
         self._serial.close()

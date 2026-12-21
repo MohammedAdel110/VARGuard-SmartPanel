@@ -53,6 +53,7 @@ class FireMonitorService : Service() {
 
         const val ACTION_START = "com.varguard.smartpanel.ACTION_START_FIRE_MONITOR"
         const val ACTION_STOP = "com.varguard.smartpanel.ACTION_STOP_FIRE_MONITOR"
+        const val ACTION_SILENCE_ALARM = "com.varguard.smartpanel.ACTION_SILENCE_ALARM"
 
         const val EXTRA_SERVER_URL = "server_url"
         const val EXTRA_AUTH_TOKEN = "auth_token"
@@ -63,11 +64,12 @@ class FireMonitorService : Service() {
         const val FIRE_ALARM_CHANNEL_ID = "varguard_fire_alarm_v1"
 
         private const val MONITOR_NOTIFICATION_ID = 1001
-        private const val FIRE_ALARM_NOTIFICATION_ID = 9110
+        internal const val FIRE_ALARM_NOTIFICATION_ID = 9110
         private const val FIRE_SAFETY_ROUTE = "/mobile?tab=safety"
 
         private const val POLL_INTERVAL_SECONDS = 3L
         private const val PING_INTERVAL_SECONDS = 15L
+        private const val WS_CLOSE_SESSION_REVOKED = 4401
 
         val isRunning = AtomicBoolean(false)
         val isFireAlarmActive = AtomicBoolean(false)
@@ -128,7 +130,18 @@ class FireMonitorService : Service() {
         if (intent?.action == ACTION_STOP) {
             clearConfig(this)
             cancelFireAlarmNotification()
+            MainActivity.clearFireWakeFlagsIfActive()
             stopMonitoringAndSelf()
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_SILENCE_ALARM) {
+            Log.i(TAG, "Silencing active fire alarm notification on user mute request.")
+            cancelFireAlarmNotification()
+            if (isRunning.get()) {
+                return START_STICKY
+            }
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
@@ -156,12 +169,12 @@ class FireMonitorService : Service() {
         }
 
         val urlChanged = currentServerUrl.getAndSet(resolvedUrl) != resolvedUrl
-        currentAuthToken.set(resolvedToken)
+        val tokenChanged = currentAuthToken.getAndSet(resolvedToken) != resolvedToken
 
         startAsForeground()
         isRunning.set(true)
 
-        if (urlChanged || activeWebSocket == null) {
+        if (urlChanged || tokenChanged || activeWebSocket == null) {
             restartMonitoringLoop()
         }
 
@@ -291,9 +304,9 @@ class FireMonitorService : Service() {
         val baseUrl = currentServerUrl.get()
         if (baseUrl.isBlank()) return
 
+        val token = currentAuthToken.get()
         val wsUrl = buildWsUrl(baseUrl)
         val reqBuilder = Request.Builder().url(wsUrl)
-        val token = currentAuthToken.get()
         if (token.isNotBlank()) {
             reqBuilder.header("Authorization", "Bearer $token")
         }
@@ -320,11 +333,19 @@ class FireMonitorService : Service() {
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                if (activeWebSocket === webSocket && code == WS_CLOSE_SESSION_REVOKED) {
+                    handleSessionRevoked(reason)
+                    return
+                }
                 webSocket.close(1000, null)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 if (activeWebSocket === webSocket) {
+                    if (code == WS_CLOSE_SESSION_REVOKED) {
+                        handleSessionRevoked(reason)
+                        return
+                    }
                     wsConnected.set(false)
                     pingFuture?.cancel(false)
                     scheduleWsReconnect()
@@ -455,6 +476,7 @@ class FireMonitorService : Service() {
                     Log.i(TAG, "Fire alarm cleared to $nextState — cancelling emergency notification & siren.")
                 }
                 cancelFireAlarmNotification()
+                MainActivity.clearFireWakeFlagsIfActive()
             }
         }
     }
@@ -547,6 +569,14 @@ class FireMonitorService : Service() {
         } catch (e: Exception) {
             Log.w(TAG, "Could not acquire wake lock: ${e.message}")
         }
+    }
+
+    private fun handleSessionRevoked(reason: String) {
+        Log.w(TAG, "WebSocket closed with 4401 (session revoked/deactivated: $reason) — stopping monitor.")
+        clearConfig(this)
+        cancelFireAlarmNotification()
+        MainActivity.clearFireWakeFlagsIfActive()
+        stopMonitoringAndSelf()
     }
 
     private fun stopMonitoringAndSelf() {

@@ -11,9 +11,9 @@ from app.services.watchdog import run_watchdog_tick
 
 
 @pytest.mark.asyncio
-async def test_authorized_open_debouncing_close_duration_and_redundant_closed(client, test_env):
+async def test_authorized_open_debouncing_close_duration_and_redundant_closed(client, test_env, admin_headers):
     # 0. Redundant DOOR_CLOSED when already CLOSED is ignored cleanly without spamming notifications
-    before_notifs = len((await client.get("/api/v1/notifications?category=ACCESS")).json())
+    before_notifs = len((await client.get("/api/v1/notifications?category=ACCESS", headers=admin_headers)).json())
     r_redundant = await client.post(
         "/api/v1/hardware/access",
         json={"event_type": "DOOR_CLOSED"},
@@ -21,7 +21,7 @@ async def test_authorized_open_debouncing_close_duration_and_redundant_closed(cl
     assert r_redundant.status_code == 200
     assert r_redundant.json()["status"] == "ignored_already_closed"
     assert r_redundant.json()["door_state"] == "CLOSED"
-    after_notifs = len((await client.get("/api/v1/notifications?category=ACCESS")).json())
+    after_notifs = len((await client.get("/api/v1/notifications?category=ACCESS", headers=admin_headers)).json())
     assert after_notifs == before_notifs
 
     # 1. Eng. Ahmed opens panel
@@ -79,7 +79,7 @@ async def test_authorized_open_debouncing_close_duration_and_redundant_closed(cl
     assert r_close_bounce.json()["debounced"] is True
 
     # Verify notification metadata includes engineer photo & role
-    notifs = (await client.get("/api/v1/notifications?category=ACCESS")).json()
+    notifs = (await client.get("/api/v1/notifications?category=ACCESS", headers=admin_headers)).json()
     open_notif = next(n for n in notifs if n["metadata"].get("event_type") == "AUTHORIZED_OPEN")
     assert open_notif["metadata"]["engineer_photo_url"].startswith("/uploads/")
     assert open_notif["metadata"]["engineer_role"] == "ADMIN"
@@ -92,7 +92,7 @@ def test_facility_local_timezone_formatting_africa_cairo(test_env):
 
 
 @pytest.mark.asyncio
-async def test_unauthorized_attempt_and_arabic_utf8_engineer_access(client):
+async def test_unauthorized_attempt_and_arabic_utf8_engineer_access(client, admin_headers):
     r_unauth = await client.post(
         "/api/v1/hardware/access",
         json={
@@ -105,7 +105,7 @@ async def test_unauthorized_attempt_and_arabic_utf8_engineer_access(client):
     assert r_unauth.json()["event_type"] == "UNAUTHORIZED_ATTEMPT"
     assert r_unauth.json()["door_state"] == "CLOSED"
 
-    sec_notifs = (await client.get("/api/v1/notifications?category=SECURITY")).json()
+    sec_notifs = (await client.get("/api/v1/notifications?category=SECURITY", headers=admin_headers)).json()
     assert any("BIO-INTRUDER-999" in n["message"] for n in sec_notifs)
 
     r_ar = await client.post(
@@ -158,6 +158,6 @@ async def test_door_ajar_watchdog_uses_server_clock_despite_rpi_drift(client, te
         res3 = await run_watchdog_tick(db, now=server_base + timedelta(seconds=30))
         assert res3["door_ajar_triggered"] is False
 
-    state = (await client.get("/api/v1/access/state")).json()
+    state = (await client.get("/api/v1/access/state", headers=admin_headers)).json()
     assert state["door_state"] == "DOOR_AJAR"
     assert state["ajar_alert_sent"] is True

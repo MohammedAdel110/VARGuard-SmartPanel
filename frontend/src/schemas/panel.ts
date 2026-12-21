@@ -45,6 +45,7 @@ export const DoorStateSchema = z.enum(['CLOSED', 'OPEN', 'DOOR_AJAR']);
 export const AccessStateSchema = z
   .object({
     door_state: DoorStateSchema,
+    door_open: z.boolean().optional(),
     opened_at: z.string().nullable(),
     open_elapsed_seconds: z.number().nullable(),
     opened_by_engineer_id: z.number().nullable(),

@@ -14,11 +14,13 @@ from app.database import get_db
 from app.models import (
     AccessLog,
     Component,
+    Engineer,
     Notification,
     TelemetryReading,
     ensure_utc,
     utcnow,
 )
+from app.security import get_optional_current_user
 from app.services.access_control import get_or_create_access_state, serialize_access_state
 from app.services.fire_alarm import get_or_create_fire_state, serialize_fire_state
 from app.services.maintenance import get_or_create_schedule, serialize_schedule
@@ -67,7 +69,16 @@ def serialize_component(c: Component) -> dict[str, Any]:
     }
 
 
-async def build_system_snapshot(db: AsyncSession) -> dict[str, Any]:
+async def build_system_snapshot(
+    db: AsyncSession,
+    *,
+    authenticated: bool = False,
+) -> dict[str, Any]:
+    """Build live system snapshot.
+
+    When `authenticated=False` (public `/kiosk` view), strictly strips personal names,
+    photos, engineer IDs, biometric IDs, emails, and detailed access/notification records.
+    """
     now = utcnow()
     cfg = dict(get_settings().panel_config)
     hw = await get_or_create_hardware_status(db)
@@ -102,32 +113,37 @@ async def build_system_snapshot(db: AsyncSession) -> dict[str, Any]:
             "thd_voltage_pct": latest.thd_voltage_pct,
         }
 
-    unread_res = await db.execute(
-        select(func.count(Notification.id)).where(Notification.is_read.is_(False))
-    )
-    unread_count = int(unread_res.scalar() or 0)
+    unread_count = 0
+    recent_access: list[dict[str, Any]] = []
+    if authenticated:
+        unread_res = await db.execute(
+            select(func.count(Notification.id)).where(Notification.is_read.is_(False))
+        )
+        unread_count = int(unread_res.scalar() or 0)
 
-    recent_access_res = await db.execute(
-        select(AccessLog).order_by(desc(AccessLog.timestamp)).limit(5)
-    )
-    recent_access = [
-        {
-            "id": log.id,
-            "timestamp": ensure_utc(log.timestamp).isoformat() if log.timestamp else None,
-            "event_type": log.event_type,
-            "engineer_name": log.engineer_name,
-            "engineer_role": log.engineer_role,
-            "engineer_photo_url": log.engineer_photo_url,
-            "open_duration_seconds": log.open_duration_seconds,
-            "message": log.message,
-        }
-        for log in recent_access_res.scalars().all()
-    ]
+        recent_access_res = await db.execute(
+            select(AccessLog).order_by(desc(AccessLog.timestamp)).limit(5)
+        )
+        recent_access = [
+            {
+                "id": log.id,
+                "timestamp": ensure_utc(log.timestamp).isoformat() if log.timestamp else None,
+                "event_type": log.event_type,
+                "engineer_name": log.engineer_name,
+                "engineer_role": log.engineer_role,
+                "engineer_photo_url": log.engineer_photo_url,
+                "open_duration_seconds": log.open_duration_seconds,
+                "message": log.message,
+            }
+            for log in recent_access_res.scalars().all()
+        ]
+
+    hw_serialized = serialize_hardware_status(hw, now)
 
     # Compute overall panel status banner
     if fire_state.state in ("ACTIVE", "ACKNOWLEDGED"):
         system_status = "FIRE_EMERGENCY"
-    elif not serialize_hardware_status(hw, now)["hardware_online"]:
+    elif not hw_serialized["hardware_online"]:
         system_status = "HARDWARE_OFFLINE"
     elif access_state.door_state == "DOOR_AJAR":
         system_status = "SECURITY_WARNING"
@@ -142,9 +158,9 @@ async def build_system_snapshot(db: AsyncSession) -> dict[str, Any]:
         "server_time": now.isoformat(),
         "system_status": system_status,
         "config": cfg,
-        "hardware": serialize_hardware_status(hw, now),
-        "access": serialize_access_state(access_state, now),
-        "fire_alarm": serialize_fire_state(fire_state),
+        "hardware": hw_serialized,
+        "access": serialize_access_state(access_state, now, include_pii=authenticated),
+        "fire_alarm": serialize_fire_state(fire_state, include_pii=authenticated),
         "maintenance": serialize_schedule(maint, now),
         "components": components,
         "latest_telemetry": latest_telemetry,
@@ -165,8 +181,11 @@ async def get_system_config(db: AsyncSession = Depends(get_db)) -> dict[str, Any
 
 
 @router.get("/system/snapshot")
-async def get_system_snapshot(db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    return await build_system_snapshot(db)
+async def get_system_snapshot(
+    current_user: Engineer | None = Depends(get_optional_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await build_system_snapshot(db, authenticated=current_user is not None)
 
 
 @router.get("/telemetry/history")

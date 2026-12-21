@@ -13,7 +13,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.1-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)](frontend/package.json)
 [![Capacitor 6](https://img.shields.io/badge/Capacitor_6-Android_APK-119EFF?style=for-the-badge&logo=capacitor&logoColor=white)](frontend/capacitor.config.ts)
 [![SQLite / SQLAlchemy](https://img.shields.io/badge/SQLite-SQLAlchemy_2.0-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](backend/app/database.py)
-[![Backend Tests](https://img.shields.io/badge/Backend_Tests-37_passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](backend/tests/)
+[![Backend Tests](https://img.shields.io/badge/Backend_Tests-42_passing-10B981?style=for-the-badge&logo=pytest&logoColor=white)](backend/tests/)
 
 </div>
 
@@ -143,7 +143,8 @@ All four frontend surfaces share a unified React 19 + Tailwind CSS 4 design syst
 voltguard-smart-panel/
 ├── .github/
 │   └── workflows/
-│       └── build-android-apk.yml       # CI/CD: Typecheck, Vite build, Capacitor 6 sync & Android Debug APK
+│       ├── ci.yml                       # Automated CI: Backend & Edge pytest, Alembic check, Frontend typecheck/build
+│       └── build-android-apk.yml        # CI/CD: Typecheck, Vite build, Capacitor 6 sync & Android Debug APK
 ├── config/
 │   └── panel.config.json               # Central brand, panel ID, timezone, watchdogs & SoH thresholds
 ├── docs/
@@ -201,7 +202,7 @@ voltguard-smart-panel/
     ├── systemd/
     │   └── varguard-edge.service       # Hardened systemd service unit for Raspberry Pi OS
     └── tests/
-        └── test_edge_bridge.py         # Edge contract, debounce & retry tests (8 passing)
+        └── test_edge_bridge.py         # Edge contract, debounce, retry & critical spool tests (9 passing)
 ```
 
 ---
@@ -224,13 +225,24 @@ Key settings in [`backend/.env.example`](backend/.env.example):
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
+| `APP_ENV` | `development` | Deployment mode (`development` or `production`). In `production`, startup enforces fail-closed secret validation, requires `X-Hardware-Key`, and disables demo seeding. |
+| `SEED_DEMO_DATA` | `true` in dev / `false` in prod | Controls whether hardcoded demo accounts and sample history are seeded on boot. |
+| `INITIAL_SUPERADMIN_PASSWORD` | *(empty)* | Optional first-boot password (`>= 8` chars) to bootstrap an initial `SUPER_ADMIN` in production without demo accounts. |
+| `WS_REQUIRE_AUTH` | `false` | When `false`, `/ws/live` serves sanitized non-PII snapshots to `/kiosk` and full streams to `?token=<jwt>` clients; set `true` to require JWT on all WebSocket connections. |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./voltguard.db` | Async database URL (swap to `postgresql+asyncpg://...` for PostgreSQL). |
 | `PANEL_CONFIG_PATH` | `../config/panel.config.json` | Central panel identity, timezone (`Africa/Cairo`), and watchdog defaults. |
 | `CORS_ORIGINS` | `http://localhost:5173,...` | Explicit allowed origins (Capacitor APK origins are included automatically). |
-| `HARDWARE_API_KEY` | *(empty in local dev)* | Optional shared key enforced via `X-Hardware-Key` on `/api/v1/hardware/*`. |
-| `JWT_SECRET_KEY` | *(dev placeholder — replace in prod)* | HS256 signing key for Bearer access tokens. |
+| `HARDWARE_API_KEY` | *(empty in dev; required `>= 16` chars in prod)* | Shared key enforced via `X-Hardware-Key` on `/api/v1/hardware/*` (fail-closed in `production`). |
+| `JWT_SECRET_KEY` | *(dev placeholder — required `>= 32` chars in prod)* | HS256 signing key for Bearer access tokens. |
 | `JWT_EXPIRE_HOURS` | `720` | Token lifetime in hours (`720h` = 30 days for Android background monitoring). |
 | `WEB_PUSH_ENABLED` | `false` | Optional VAPID Web Push (`python backend/scripts/generate_vapid.py`). |
+
+#### Production Security Requirements (`APP_ENV=production`)
+- **Fail-Closed Startup Guards:** The backend refuses to boot if `JWT_SECRET_KEY` is still the default dev placeholder or shorter than 32 characters, or if `HARDWARE_API_KEY` is empty or shorter than 16 characters.
+- **No Hardcoded Demo Accounts:** Demo account seeding is disabled automatically in `production` (use `INITIAL_SUPERADMIN_PASSWORD` on first boot to provision an initial `SUPER_ADMIN`).
+- **Authenticated Operational APIs & Sanitized Kiosk Streams:** Sensitive GET endpoints (`/api/v1/access/*`, `/api/v1/maintenance/logs`, `/api/v1/notifications`, `/api/v1/fire/events`, `/api/v1/engineers`) require a valid Bearer JWT. Public `/kiosk` endpoints (`/api/v1/system/snapshot`, `/api/v1/fire/state`, unauthenticated `/ws/live`) strictly strip personal names, photos, emails, biometric IDs, and detailed logs.
+- **Brute-Force Protection:** `POST /api/v1/auth/login` enforces a per-IP sliding-window rate limit (default 10 failed attempts / 60 s → `HTTP 429` with `Retry-After`).
+- **Automated CI:** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs pinned backend + `rpi-edge` `pytest` suites, verifies the Alembic baseline migration (`alembic upgrade head`), and executes frontend `npm run typecheck` + `npm run build` on every push and pull request to `main`.
 
 ### 2. One-Command Local Demo (Windows PowerShell)
 `start-demo.ps1` builds `frontend/dist` (when missing or when `-Rebuild` is passed) and starts FastAPI serving the REST API, WebSockets, Kiosk HMI, Mobile PWA, and Simulator on a **single port (`0.0.0.0:8000`)**:
@@ -409,11 +421,11 @@ See [`rpi-edge/README.md`](rpi-edge/README.md) for the full wiring reference and
 Run the full automated verification suite across backend, edge bridge, and frontend:
 
 ```bash
-# 1. Backend test suite (37 tests)
+# 1. Backend test suite (42 tests)
 cd backend
 python -m pytest -v
 
-# 2. Raspberry Pi Edge bridge tests (8 tests)
+# 2. Raspberry Pi Edge bridge tests (9 tests)
 cd ../rpi-edge
 python -m pytest -v
 

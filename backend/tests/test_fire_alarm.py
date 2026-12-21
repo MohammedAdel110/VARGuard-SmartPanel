@@ -69,7 +69,7 @@ async def test_fire_alarm_full_safety_protocol_and_rising_edge_retrigger(client,
         assert r_poll.json()["fire_state"] == "ACKNOWLEDGED"
         assert r_poll.json()["smoke_level_ppm"] == ppm
 
-    events_mid = (await client.get("/api/v1/fire/events")).json()
+    events_mid = (await client.get("/api/v1/fire/events", headers=admin_headers)).json()
     assert not any(e["action"] == "RE_TRIGGERED" for e in events_mid)
 
     # 6. Safety check: CANNOT reset while physical sensor pin is still HIGH
@@ -139,6 +139,6 @@ async def test_fire_alarm_full_safety_protocol_and_rising_edge_retrigger(client,
     assert r_reset.json()["last_reset_by_name"] == "Eng. Ahmed Hassan"
 
     # Verify full audit trail logged
-    events = (await client.get("/api/v1/fire/events")).json()
+    events = (await client.get("/api/v1/fire/events", headers=admin_headers)).json()
     actions = [e["action"] for e in events]
     assert {"TRIGGERED", "ACKNOWLEDGED", "RE_TRIGGERED", "SENSOR_CLEARED", "RESET"}.issubset(set(actions))

@@ -16,6 +16,10 @@ import {
   type SystemStatus,
   type TelemetryPoint,
 } from '../schemas/panel';
+import {
+  AUTH_TOKEN_CHANGED_EVENT,
+  getStoredAuthToken,
+} from '../context/AuthContext';
 import { computeSystemStatus } from '../utils/format';
 import {
   buildLiveWsUrl,
@@ -56,7 +60,7 @@ const MAX_RECONNECT_MS = 15_000;
 const UNAUTHORIZED_ALERT_TTL_MS = 30_000;
 
 function buildWsUrl(): string {
-  return buildLiveWsUrl('/ws/live');
+  return buildLiveWsUrl('/ws/live', getStoredAuthToken());
 }
 
 export function useLivePanel(): LivePanelState {
@@ -71,13 +75,17 @@ export function useLivePanel(): LivePanelState {
   const [wakeEventSeq, setWakeEventSeq] = useState<number>(0);
   const [serverUrlEpoch, setServerUrlEpoch] = useState<number>(0);
 
-  // Reconnect WebSocket & rehydrate immediately when Server URL changes
+  // Reconnect WebSocket & rehydrate immediately when Server URL or Auth token changes
   useEffect(() => {
-    const onServerUrlChanged = () => {
+    const onReconnectTrigger = () => {
       setServerUrlEpoch((e) => e + 1);
     };
-    window.addEventListener(SERVER_URL_CHANGED_EVENT, onServerUrlChanged);
-    return () => window.removeEventListener(SERVER_URL_CHANGED_EVENT, onServerUrlChanged);
+    window.addEventListener(SERVER_URL_CHANGED_EVENT, onReconnectTrigger);
+    window.addEventListener(AUTH_TOKEN_CHANGED_EVENT, onReconnectTrigger);
+    return () => {
+      window.removeEventListener(SERVER_URL_CHANGED_EVENT, onReconnectTrigger);
+      window.removeEventListener(AUTH_TOKEN_CHANGED_EVENT, onReconnectTrigger);
+    };
   }, []);
 
   // Clock offset (serverMs - clientMs) so watchdog handles minor client/server clock skew safely
@@ -111,9 +119,17 @@ export function useLivePanel(): LivePanelState {
 
   const hydrateFromRest = useCallback(async () => {
     try {
+      const token = getStoredAuthToken();
+      const authHeaders: HeadersInit = token
+        ? { Accept: 'application/json', Authorization: `Bearer ${token}` }
+        : { Accept: 'application/json' };
       const [snapRes, histRes] = await Promise.all([
-        fetch(resolveApiUrl('/api/v1/system/snapshot'), { cache: 'no-store' }),
+        fetch(resolveApiUrl('/api/v1/system/snapshot'), {
+          headers: authHeaders,
+          cache: 'no-store',
+        }),
         fetch(resolveApiUrl(`/api/v1/telemetry/history?limit=${MAX_HISTORY_POINTS}`), {
+          headers: authHeaders,
           cache: 'no-store',
         }),
       ]);
@@ -276,7 +292,7 @@ export function useLivePanel(): LivePanelState {
 
           if (ev.event_type === 'UNAUTHORIZED_ATTEMPT') {
             setLatestUnauthorizedAlert({
-              biometricId: ev.biometric_id || 'UNKNOWN',
+              biometricId: ev.biometric_id || '',
               message: ev.message,
               timestamp,
             });
